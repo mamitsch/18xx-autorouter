@@ -236,7 +236,13 @@ module Engine
 
       automaton = @game.route_automaton
       automaton.update(limits)
-      automaton.each_route(@corporation, limits) do |nodes, steps|
+      automaton.each_route(@corporation, limits) do |nodes, steps, size, cities|
+        trains = []
+        index = 0
+        while index < @trains.size
+          trains << @trains[index] if size <= limits[index][0] && cities <= limits[index][1]
+          index += 1
+        end
         connection = []
         index = 0
         while index < steps.size
@@ -245,7 +251,7 @@ module Engine
           connection << { left: left, right: right, chain: { nodes: [left, right], paths: steps[index] } }
           index += 1
         end
-        add_connection_routes(connection, @hexside_bits, @trains, @corporation, @train_routes)
+        add_connection_routes(connection, @hexside_bits, trains, @corporation, @train_routes)
       end
       true
     rescue RouteAutomaton::Unsupported, RouteAutomaton::TooManyRoutes => e

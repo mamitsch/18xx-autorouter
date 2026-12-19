@@ -89,8 +89,8 @@ module Engine
       raise
     end
 
-    # Yields each route a corporation may run once: the nodes in travel order and,
-    # for each step, the paths between two nodes. A route must touch a stop tokened
+    # Yields each route a corporation may run once: the nodes in travel order, for
+    # each step the paths between two nodes, and the route's size and cities. A route must touch a stop tokened
     # by the corporation and must not run through a stop that blocks it.
     def each_route(corporation, limits)
       own = {}
@@ -115,7 +115,7 @@ module Engine
               q = todo.pop
               next unless allowed?(@size[q], @cities[q], limits)
 
-              yield route_nodes(q), route_paths(q) if @parent[q] != NONE && @stop_place[@start[q]] < @stop_place[@stop[q]]
+              yield route_nodes(q), route_paths(q), @size[q], @cities[q] if @parent[q] != NONE && @stop_place[@start[q]] < @stop_place[@stop[q]]
               next if @parent[q] != NONE && blocked[@stop[q]]
 
               child = @first_child[q]
@@ -278,7 +278,7 @@ module Engine
         place = place_of(node)
         next if place < start_place
 
-        key = [start_place, place, paths.map { |step| pieces_of(step).sort }]
+        key = "#{start_place}:#{place}:#{paths.map { |step| pieces_of(step).sort.join('.') }.join('/')}"
         found[key] ||= [start, @stop_by_place[place], paths, paths.first.terminal?,
                         paths.last.terminal?, pieces.sort]
       end
@@ -371,8 +371,8 @@ module Engine
         ends << [r, a]
         r = @next_end[r]
       end
-      ends.each do |from, there|
-        fresh = offer(from, l, there, nil)
+      ends.each do |pair|
+        fresh = offer(pair[0], l, pair[1], nil)
         frontier << fresh if fresh != NONE
       end
       spread(frontier)
@@ -398,21 +398,22 @@ module Engine
 
     # Longer trains let routes grow that the old limits stopped.
     def allow(limits)
-      added = limits.uniq.reject do |size, cities|
+      added = []
+      limits.each do |limit|
         covered = false
         i = 0
         while i < @limit_size.size
-          covered = true if @limit_size[i] >= size && @limit_cities[i] >= cities
+          covered = true if @limit_size[i] >= limit[0] && @limit_cities[i] >= limit[1]
           i += 1
         end
-        covered
+        added << limit unless covered || added.include?(limit)
       end
       return if added.empty?
 
       old = @limit_size.zip(@limit_cities)
-      added.each do |size, cities|
-        @limit_size << size
-        @limit_cities << cities
+      added.each do |limit|
+        @limit_size << limit[0]
+        @limit_cities << limit[1]
       end
       frontier = []
       r = 0
