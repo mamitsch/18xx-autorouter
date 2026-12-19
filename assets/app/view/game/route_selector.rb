@@ -279,6 +279,7 @@ module View
             routes: @routes.reject { |r| r.paths.empty? },
             path_timeout: setting_for(:path_timeout).to_i,
             route_timeout: setting_for(:route_timeout).to_i,
+            route_memory: setting_for(:route_memory).to_i,
             callback: lambda do |routes|
               next unless current_autorouter?(router)
 

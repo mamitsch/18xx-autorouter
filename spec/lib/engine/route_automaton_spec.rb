@@ -72,6 +72,24 @@ describe Engine::RouteAutomaton do
     expect { automaton.update([[4, 4]]) }.to raise_error(described_class::TooManyRoutes)
   end
 
+  it 'falls back to the path walk above the route memory and tries again with more memory' do
+    game = Engine::Game.load(JSON.parse(File.read('public/fixtures/1889/962.json')), at_action: 374)
+    corporation = game.round.active_step.current_entity
+    trains = game.route_trains(corporation).sort_by(&:price)
+    expected, = Engine::AutoRouter.new(game).path(trains, corporation)
+    game.instance_variable_set(:@route_automaton, nil)
+
+    small = Engine::AutoRouter.new(game)
+    found, = small.path(trains, corporation, route_memory: 0.001)
+    larger = Engine::AutoRouter.new(game)
+    again, = larger.path(trains, corporation, route_memory: 1)
+
+    expect(small.automaton_used).to be(false)
+    expect(route_keys(found)).to eq(route_keys(expected))
+    expect(larger.automaton_used).to be(true)
+    expect(route_keys(again)).to eq(route_keys(expected))
+  end
+
   it 'is used only by titles that ask for it' do
     expect(Engine::Game::G1889::Game.new(%w[a b c]).autoroute_automaton?).to be(true)
     expect(Engine::Game::G1817NA::Game.new(%w[a b c]).autoroute_automaton?).to be(false)

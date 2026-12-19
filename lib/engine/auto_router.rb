@@ -176,6 +176,7 @@ module Engine
       @static = opts[:routes] || []
       @path_timeout = opts[:path_timeout] || 30
       @route_limit = opts[:route_limit] || 10_000
+      @route_memory = opts[:route_memory] || RouteAutomaton::DEFAULT_MEMORY_MB
 
       @connections = {}
 
@@ -234,7 +235,7 @@ module Engine
       limits = @trains.map { |train| automaton_limit(train) }
       return false if limits.include?(nil)
 
-      automaton = @game.route_automaton
+      automaton = @game.route_automaton(memory_mb: @route_memory)
       automaton.update(limits)
       automaton.each_route(@corporation, limits) do |nodes, steps, size, cities|
         trains = []
@@ -259,7 +260,7 @@ module Engine
       clear_automaton_routes
     rescue *RESCUED => e
       LOGGER.error("route automaton failed for #{@corporation&.name} in #{@game.class.title}: #{e.class}: #{e.message}")
-      @game.route_automaton.fail!(e)
+      @game.route_automaton(memory_mb: @route_memory).fail!(e)
       clear_automaton_routes
     end
 

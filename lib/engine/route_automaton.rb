@@ -19,12 +19,18 @@ module Engine
 
     SIDES = 6
     PIECES_PER_HEX = 8
-    MAX_PARTIAL_ROUTES = 500_000
+    BYTES_PER_PARTIAL_ROUTE = 100
+    DEFAULT_MEMORY_MB = 50
     NONE = -1
 
     attr_reader :partial_routes
+    attr_accessor :max_partial_routes
 
-    def initialize(game, max_partial_routes: MAX_PARTIAL_ROUTES)
+    def self.max_partial_routes(memory_mb)
+      (memory_mb * 1_000_000 / BYTES_PER_PARTIAL_ROUTE).floor
+    end
+
+    def initialize(game, max_partial_routes: self.class.max_partial_routes(DEFAULT_MEMORY_MB))
       @game = game
       @max_partial_routes = max_partial_routes
       @hexes = game.hexes
@@ -130,6 +136,10 @@ module Engine
           r = @next_end[r]
         end
       end
+    end
+
+    def too_small_for?(max_partial_routes)
+      @failed.is_a?(TooManyRoutes) && max_partial_routes > @max_partial_routes
     end
 
     # After an unexpected error the network may be inconsistent: it is not used again.

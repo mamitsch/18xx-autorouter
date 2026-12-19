@@ -1680,8 +1680,12 @@ module Engine
         self.class.const_defined?(:AUTOROUTE_AUTOMATON, false) && self.class::AUTOROUTE_AUTOMATON
       end
 
-      def route_automaton
-        @route_automaton ||= RouteAutomaton.new(self)
+      def route_automaton(memory_mb: RouteAutomaton::DEFAULT_MEMORY_MB)
+        max_partial_routes = RouteAutomaton.max_partial_routes(memory_mb)
+        @route_automaton = nil if @route_automaton&.too_small_for?(max_partial_routes)
+        @route_automaton ||= RouteAutomaton.new(self, max_partial_routes: max_partial_routes)
+        @route_automaton.max_partial_routes = max_partial_routes
+        @route_automaton
       end
 
       def auto_router_connection_cost(_connection_data, _corporation)

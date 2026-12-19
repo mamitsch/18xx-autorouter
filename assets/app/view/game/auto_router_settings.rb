@@ -13,6 +13,7 @@ module View
 
       needs :path_timeout, store: true, default: 30
       needs :route_timeout, store: true, default: 10
+      needs :route_memory, store: true, default: 50
 
       def render_content
         fields = [
@@ -42,6 +43,20 @@ module View
           ),
           h(:label, 'seconds'),
           h(:div, 'You may want to increase route timeout when a RR has 3 or more trains, if you get suboptimal routes.'),
+          h(:div, ' '),
+          render_input(
+            'Route memory:',
+            id: :route_memory,
+            type: :number,
+            input_style: { width: '5rem' },
+            attrs: {
+              value: setting_for(:route_memory),
+            },
+            on: { change: -> { submit_route_memory } }
+          ),
+          h(:label, 'MB'),
+          h(:div, 'Some titles keep all routes of the map to find routes faster. Above this much memory the auto '\
+                  'router walks the map instead, which is slower on large networks.'),
         ]
 
         h(:div, [
@@ -57,6 +72,11 @@ module View
 
       def submit_route_timeout
         store(:route_timeout, params['route_timeout'], skip: true)
+        edit_user(params)
+      end
+
+      def submit_route_memory
+        store(:route_memory, params['route_memory'], skip: true)
         edit_user(params)
       end
     end
