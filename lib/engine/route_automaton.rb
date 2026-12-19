@@ -115,7 +115,9 @@ module Engine
               q = todo.pop
               next unless allowed?(@size[q], @cities[q], limits)
 
-              yield route_nodes(q), route_paths(q), @size[q], @cities[q] if @parent[q] != NONE && @stop_place[@start[q]] < @stop_place[@stop[q]]
+              if @parent[q] != NONE && @stop_place[@start[q]] < @stop_place[@stop[q]]
+                yield route_nodes(q), route_paths(q), @size[q], @cities[q]
+              end
               next if @parent[q] != NONE && blocked[@stop[q]]
 
               child = @first_child[q]
@@ -406,7 +408,7 @@ module Engine
           covered = true if @limit_size[i] >= limit[0] && @limit_cities[i] >= limit[1]
           i += 1
         end
-        added << limit unless covered || added.include?(limit)
+        added << limit if !covered && !added.include?(limit)
       end
       return if added.empty?
 
