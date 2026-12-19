@@ -13,7 +13,7 @@ module View
 
       needs :path_timeout, store: true, default: 30
       needs :route_timeout, store: true, default: 10
-      needs :route_memory, store: true, default: 50
+      needs :route_memory, store: true, default: 100
 
       def render_content
         fields = [

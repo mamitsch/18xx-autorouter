@@ -39,7 +39,7 @@ module Lib
       **ROUTES,
       path_timeout: 30,
       route_timeout: 10,
-      route_memory: 50,
+      route_memory: 100,
       show_stats: false,
       is_async: true,
       invite_only: false,

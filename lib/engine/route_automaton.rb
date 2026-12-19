@@ -20,7 +20,7 @@ module Engine
     SIDES = 6
     PIECES_PER_HEX = 8
     BYTES_PER_PARTIAL_ROUTE = 100
-    DEFAULT_MEMORY_MB = 50
+    DEFAULT_MEMORY_MB = 100
     NONE = -1
 
     attr_reader :partial_routes
