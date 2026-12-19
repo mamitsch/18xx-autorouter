@@ -1680,6 +1680,21 @@ module Engine
         self.class.const_defined?(:AUTOROUTE_AUTOMATON, false) && self.class::AUTOROUTE_AUTOMATON
       end
 
+      def route_automaton_limit(train)
+        distance = train.distance
+        return [distance, distance] if distance.is_a?(Numeric)
+
+        cities = nil
+        towns = false
+        distance.each do |entry|
+          cities = (cities || 0) + entry['visit'] if entry['nodes'].include?('city')
+          towns = true if entry['nodes'].include?('town')
+        end
+        return nil unless cities
+
+        [towns ? Float::INFINITY : cities, cities]
+      end
+
       def route_automaton(memory_mb: RouteAutomaton::DEFAULT_MEMORY_MB)
         max_partial_routes = RouteAutomaton.max_partial_routes(memory_mb)
         @route_automaton = nil if @route_automaton&.too_small_for?(max_partial_routes)

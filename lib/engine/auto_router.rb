@@ -232,7 +232,7 @@ module Engine
     def routes_from_automaton
       return false unless automaton_usable?
 
-      limits = @trains.map { |train| automaton_limit(train) }
+      limits = @trains.map { |train| @game.route_automaton_limit(train) }
       return false if limits.include?(nil)
 
       automaton = @game.route_automaton(memory_mb: @route_memory)
@@ -269,22 +269,6 @@ module Engine
       @hexside_bits.clear
       @next_hexside_bit = 0
       false
-    end
-
-    # The most stops a train can visit: [all stops by their visit cost, stops other than towns].
-    def automaton_limit(train)
-      distance = train.distance
-      return [distance, distance] if distance.is_a?(Numeric)
-
-      cities = nil
-      towns = false
-      distance.each do |entry|
-        cities = (cities || 0) + entry['visit'] if entry['nodes'].include?('city')
-        towns = true if entry['nodes'].include?('town')
-      end
-      return nil unless cities
-
-      [towns ? Float::INFINITY : cities, cities]
     end
 
     def path_search_finished?
