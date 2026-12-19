@@ -12,6 +12,7 @@ module Engine
     RESCUED = (defined?(JS::Error) ? [StandardError, JS::Error] : [StandardError]).freeze
 
     attr_accessor :running
+    attr_reader :automaton_used
 
     def initialize(game, flash = nil)
       @game = game
@@ -217,6 +218,66 @@ module Engine
       @train_routes = Hash.new { |h, k| h[k] = [] }    # map of train to route list
       @hexside_bits = Hash.new { |h, k| h[k] = 0 }     # map of hexside_id to bit number
       @next_hexside_bit = 0
+      @automaton_used = routes_from_automaton
+      @node_index = @nodes.size if @automaton_used
+    end
+
+    def automaton_usable?
+      @game.autoroute_automaton? && @static.empty? && @train_autoroute_group.nil? && !@trains.empty?
+    end
+
+    # Fills the routes per train from the game's route automaton instead of walking the graph.
+    # Returns false if the automaton can't serve this map; the path walk then runs as before.
+    def routes_from_automaton
+      return false unless automaton_usable?
+
+      limits = @trains.map { |train| automaton_limit(train) }
+      return false if limits.include?(nil)
+
+      automaton = @game.route_automaton
+      automaton.update(limits)
+      automaton.each_route(@corporation, limits) do |nodes, steps|
+        connection = []
+        index = 0
+        while index < steps.size
+          left = nodes[index]
+          right = nodes[index + 1]
+          connection << { left: left, right: right, chain: { nodes: [left, right], paths: steps[index] } }
+          index += 1
+        end
+        add_connection_routes(connection, @hexside_bits, @trains, @corporation, @train_routes)
+      end
+      true
+    rescue RouteAutomaton::Unsupported, RouteAutomaton::TooManyRoutes => e
+      LOGGER.debug { "Route automaton not used: #{e.message}" }
+      clear_automaton_routes
+    rescue *RESCUED => e
+      LOGGER.error("route automaton failed for #{@corporation&.name} in #{@game.class.title}: #{e.class}: #{e.message}")
+      @game.route_automaton.fail!(e)
+      clear_automaton_routes
+    end
+
+    def clear_automaton_routes
+      @train_routes.clear
+      @hexside_bits.clear
+      @next_hexside_bit = 0
+      false
+    end
+
+    # The most stops a train can visit: [all stops by their visit cost, stops other than towns].
+    def automaton_limit(train)
+      distance = train.distance
+      return [distance, distance] if distance.is_a?(Numeric)
+
+      cities = nil
+      towns = false
+      distance.each do |entry|
+        cities = (cities || 0) + entry['visit'] if entry['nodes'].include?('city')
+        towns = true if entry['nodes'].include?('town')
+      end
+      return nil unless cities
+
+      [towns ? Float::INFINITY : cities, cities]
     end
 
     def path_search_finished?
@@ -358,83 +419,88 @@ module Engine
         end
         connections[id] = connection
 
-        bitfield = bitfield_from_connection(connection, hexside_bits)
-        # count unique city and town stops
-        city_stops = 0
-        town_stops = 0
-        seen_stop_nodes = {}
-        connection_index = 0
-        while connection_index < connection.size
-          conn = connection[connection_index]
-          left = conn[:left]
-          right = conn[:right]
-          if left && !seen_stop_nodes[left]
-            seen_stop_nodes[left] = true
-            stop_index = 0
-            stops = left.stops
-            while stop_index < stops.size
-              if stops[stop_index].town?
-                town_stops += 1
-              else
-                city_stops += 1
-              end
-              stop_index += 1
-            end
-          end
-          if right && !seen_stop_nodes[right]
-            seen_stop_nodes[right] = true
-            stop_index = 0
-            stops = right.stops
-            while stop_index < stops.size
-              if stops[stop_index].town?
-                town_stops += 1
-              else
-                city_stops += 1
-              end
-              stop_index += 1
-            end
-          end
-          connection_index += 1
-        end
-        connection_cost = stop_limited?(trains) ? @game.auto_router_connection_cost(connection, corporation) : nil
-
-        # each train has opportunity to vote to abort a branch of this node's path-walk tree
-        path_abort = trains.dup
-
-        # build a test route for each train, use route.revenue to check for errors, keep the good ones
-        trains.each do |train|
-          if too_many_stops?(city_stops, town_stops, train, connection_cost || 0)
-            path_abort.delete(train)
-            next
-          end
-
-          route = Engine::Route.new(
-            @game,
-            @game.phase,
-            train,
-            # we have to clone to prevent multiple routes having the same connection array.
-            # If we don't clone, then later route.touch_node calls will affect all routes with
-            # the same connection array
-            connection_data: connection.clone,
-            bitfield: bitfield,
-            router_cost: connection_cost,
-          )
-          route.routes = [route]
-          # defer route combination checks until we have the full combination of routes to check
-          route.revenue(suppress_check_route_combination: true)
-          train_routes[train] << route
-        rescue RouteTooLong
-          # ignore for this train, and abort walking this path if ignored for all trains
-          path_abort.delete(train)
-        rescue ReusesCity
-          path_abort.clear
-        rescue NoToken, RouteTooShort, GameError # rubocop:disable Lint/SuppressedException
-        end
-
-        next :abort if path_abort.empty?
+        next :abort if add_connection_routes(connection, hexside_bits, trains, corporation, train_routes)
       end
 
       @walk_count = walk_count
+    end
+
+    # Builds a route for each train over the connection and keeps the ones the game accepts.
+    # Returns true if no train can run a longer route over it.
+    def add_connection_routes(connection, hexside_bits, trains, corporation, train_routes)
+      bitfield = bitfield_from_connection(connection, hexside_bits)
+      # count unique city and town stops
+      city_stops = 0
+      town_stops = 0
+      seen_stop_nodes = {}
+      connection_index = 0
+      while connection_index < connection.size
+        conn = connection[connection_index]
+        left = conn[:left]
+        right = conn[:right]
+        if left && !seen_stop_nodes[left]
+          seen_stop_nodes[left] = true
+          stop_index = 0
+          stops = left.stops
+          while stop_index < stops.size
+            if stops[stop_index].town?
+              town_stops += 1
+            else
+              city_stops += 1
+            end
+            stop_index += 1
+          end
+        end
+        if right && !seen_stop_nodes[right]
+          seen_stop_nodes[right] = true
+          stop_index = 0
+          stops = right.stops
+          while stop_index < stops.size
+            if stops[stop_index].town?
+              town_stops += 1
+            else
+              city_stops += 1
+            end
+            stop_index += 1
+          end
+        end
+        connection_index += 1
+      end
+      connection_cost = stop_limited?(trains) ? @game.auto_router_connection_cost(connection, corporation) : nil
+
+      # each train has opportunity to vote to abort a branch of this node's path-walk tree
+      path_abort = trains.dup
+
+      # build a test route for each train, use route.revenue to check for errors, keep the good ones
+      trains.each do |train|
+        if too_many_stops?(city_stops, town_stops, train, connection_cost || 0)
+          path_abort.delete(train)
+          next
+        end
+
+        route = Engine::Route.new(
+          @game,
+          @game.phase,
+          train,
+          # we have to clone to prevent multiple routes having the same connection array.
+          # If we don't clone, then later route.touch_node calls will affect all routes with
+          # the same connection array
+          connection_data: connection.clone,
+          bitfield: bitfield,
+          router_cost: connection_cost,
+        )
+        route.routes = [route]
+        # defer route combination checks until we have the full combination of routes to check
+        route.revenue(suppress_check_route_combination: true)
+        train_routes[train] << route
+      rescue RouteTooLong
+        # ignore for this train, and abort walking this path if ignored for all trains
+        path_abort.delete(train)
+      rescue ReusesCity
+        path_abort.clear
+      rescue NoToken, RouteTooShort, GameError # rubocop:disable Lint/SuppressedException
+      end
+      path_abort.empty?
     end
 
     def finish_path_search

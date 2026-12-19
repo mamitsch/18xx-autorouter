@@ -21,6 +21,7 @@ require_relative '../depot'
 require_relative '../game_error'
 require_relative '../option_error'
 require_relative '../graph'
+require_relative '../route_automaton'
 require_relative '../hex'
 require_relative '../minor'
 require_relative '../phase'
@@ -157,6 +158,10 @@ module Engine
       # routes of trains in another group. Any trains not listed here fall into
       # a default group.
       TRAIN_AUTOROUTE_GROUPS = nil
+
+      # Set in a title whose auto-router may take its routes from a RouteAutomaton (see route_automaton.rb).
+      # Titles built on that title don't inherit it: each must be checked on its own fixtures.
+      AUTOROUTE_AUTOMATON = false
 
       CERT_LIMIT_TYPES = %i[multiple_buy unlimited no_cert_limit].freeze
       # Does the cert limit decrease when a player becomes bankrupt?
@@ -1669,6 +1674,14 @@ module Engine
       # :city and :town limits, using nil for an unlimited stop type.
       def max_route_stops(_train)
         { city: nil, town: nil }
+      end
+
+      def autoroute_automaton?
+        self.class.const_defined?(:AUTOROUTE_AUTOMATON, false) && self.class::AUTOROUTE_AUTOMATON
+      end
+
+      def route_automaton
+        @route_automaton ||= RouteAutomaton.new(self)
       end
 
       def auto_router_connection_cost(_connection_data, _corporation)

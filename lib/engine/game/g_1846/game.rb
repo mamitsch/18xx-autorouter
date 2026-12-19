@@ -17,6 +17,8 @@ module Engine
         include Map
         include CompanyPriceUpToFace
 
+        AUTOROUTE_AUTOMATON = true
+
         attr_accessor :second_tokens_in_green
 
         CURRENCY_FORMAT_STR = '$%s'

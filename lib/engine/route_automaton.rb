@@ -48,6 +48,7 @@ module Engine
       @link_b = []
       @link_pieces = []
       @link_paths = []
+      @link_hexes = []
       @link_a_terminal = []
       @link_b_terminal = []
       @link_head = []
@@ -129,6 +130,11 @@ module Engine
       end
     end
 
+    # After an unexpected error the network may be inconsistent: it is not used again.
+    def fail!(error)
+      @failed = Unsupported.new("failed before: #{error.message}")
+    end
+
     private
 
     def reaches_own_or_blocked?(r, own, blocked)
@@ -177,7 +183,7 @@ module Engine
       index = 0
       while index < @hexes.size
         tile = @hexes[index].tile
-        unless @seen_tile[index].equal?(tile) && @seen_rotation[index] == tile.rotation
+        if !@seen_tile[index].equal?(tile) || @seen_rotation[index] != tile.rotation
           changed << index
           @seen_tile[index] = tile
           @seen_rotation[index] = tile.rotation
@@ -218,10 +224,10 @@ module Engine
     # same track keeps its routes, also if the tile below it was upgraded.
     def follow_links(changed)
       starts = {}
-      visited = {}.compare_by_identity
+      visited = {}
       changed.each { |index| @hexes[index].tile.paths.each { |path| reach(path, starts, visited) } }
-      @pieces = {}.compare_by_identity
-      @changed_hexes = {}.compare_by_identity
+      @pieces = {}
+      @changed_hexes = {}
       changed.each { |index| @changed_hexes[@hexes[index]] = true }
       found = {}
       starts.keys.sort.each do |place|
@@ -260,7 +266,7 @@ module Engine
     def follow(start, path, entered_by, pieces, paths, found)
       check_supported(path)
       used = pieces_of(path)
-      return unless (pieces & used).empty?
+      return if pieces.intersect?(used)
 
       pieces += used
       paths += [path]
@@ -273,8 +279,8 @@ module Engine
         next if place < start_place
 
         key = [start_place, place, paths.map { |step| pieces_of(step).sort }]
-        found[key] ||= [start, @stop_by_place[place], paths, paths.first.terminal? ? true : false,
-                        paths.last.terminal? ? true : false, pieces.sort]
+        found[key] ||= [start, @stop_by_place[place], paths, paths.first.terminal?,
+                        paths.last.terminal?, pieces.sort]
       end
       path.edges.each do |edge|
         next if edge.num == entered_by
@@ -348,7 +354,8 @@ module Engine
       @link_pieces[l] = pieces
       @link_head[l] = NONE
       @link_by_key[key] = l
-      paths.each { |path| (@hex_links[path.hex.id] ||= {})[key] = l }
+      @link_hexes[l] = paths.map { |path| path.hex.id }
+      @link_hexes[l].each { |hex_id| (@hex_links[hex_id] ||= {})[key] = l }
       @stop_links[a] << l
       @stop_links[b] << l
 
@@ -380,7 +387,7 @@ module Engine
       end
       gone.each { |q| drop(q) if @stop[q] != NONE }
       @link_by_key.delete(@link_key[l])
-      @link_paths[l].each { |path| @hex_links[path.hex.id]&.delete(@link_key[l]) }
+      @link_hexes[l].each { |hex_id| @hex_links[hex_id]&.delete(@link_key[l]) }
       @stop_links[@link_a[l]].delete(l)
       @stop_links[@link_b[l]].delete(l)
       @link_head[l] = NONE
