@@ -13,6 +13,8 @@ module Engine
         include G18Hiawatha::Entities
         include G18Hiawatha::Map
 
+        AUTOROUTE_FAMILIES = true
+
         attr_accessor :jlbc_home, :blocking_token
 
         CERT_LIMIT = { 3 => 15, 4 => 12, 5 => 10, 6 => 8 }.freeze
@@ -245,6 +247,20 @@ module Engine
 
         def milwaukee_to_rockford_hexes
           @milwaukee_to_rockford_hexes ||= %w[A7 E1].map { |id| hex_by_id(id) }
+        end
+
+        def auto_router_hex_bonus_bound(_corporation, _train, hex)
+          hex.assigned?('farm') ? 10 : 0
+        end
+
+        def auto_router_stop_bonus_bound(corporation, _train, stop)
+          hex = stop.hex
+          bonus = 0
+          bonus += 10 if hex.assigned?('GLS')
+          bonus += 10 if hex.assigned?('FC') && corporation.assigned?('FC')
+          bonus += 20 if milwaukee_to_great_lakes_hexes.include?(hex)
+          bonus += 40 if milwaukee_to_rockford_hexes.include?(hex)
+          bonus
         end
 
         def milwaukee_to_great_lakes_bonus?(stops)
