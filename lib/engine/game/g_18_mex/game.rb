@@ -16,6 +16,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         attr_reader :merged_major
 
         CURRENCY_FORMAT_STR = '$%s'
