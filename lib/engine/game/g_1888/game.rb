@@ -15,6 +15,8 @@ module Engine
         include Map
         include CompanyPrice50To150Percent
 
+        AUTOROUTE_FAMILIES = true
+
         CURRENCY_FORMAT_STR = '¥%s'
 
         PROTOTYPE_BANK_CASH = 10_000
@@ -311,6 +313,12 @@ module Engine
         def destinated?(corp, stops, hex)
           stops.any? { |s| s.hex.id == corp.coordinates } &&
             stops.any? { |s| s.hex.id == hex }
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          bonus = super
+          bonus += destination_bonus[corporation.name] if destination_hex[corporation.name]&.include?(stop.hex.id)
+          bonus
         end
 
         def revenue_for(route, stops)
