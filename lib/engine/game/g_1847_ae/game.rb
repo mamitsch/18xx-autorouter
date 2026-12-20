@@ -17,6 +17,8 @@ module Engine
         include Entities
         include CitiesPlusTownsRouteDistanceStr
 
+        AUTOROUTE_FAMILIES = true
+
         attr_accessor :draft_finished, :yellow_tracks_restricted, :must_exchange_investor_companies, :train_bought_this_round,
                       :nationalization_actions_this_round
 
@@ -582,6 +584,16 @@ module Engine
           revenue += local_bonus(stops)
 
           revenue
+        end
+
+        def auto_router_stop_bonus_bound(_corporation, train, stop)
+          id = stop.hex.id
+          bonus = 0
+          bonus += 35 if train.name != '6E' && COAL_HEXES.include?(id)
+          bonus += 35 if train.name != '6E' && Z_HEXES.include?(id)
+          bonus += 20 if A_HEXES.include?(id)
+          bonus += 20 if B_HEXES.include?(id)
+          bonus
         end
 
         def coal_bonus(train, stops)

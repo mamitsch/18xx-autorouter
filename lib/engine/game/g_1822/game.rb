@@ -14,6 +14,8 @@ module Engine
         include G1822::Entities
         include G1822::Map
 
+        AUTOROUTE_FAMILIES = true
+
         PRIVATE_RED = '#FF7276'
         PRIVATE_GREEN = '#90EE90'
         PRIVATE_BLUE = '#89CFF0'

@@ -15,6 +15,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         CURRENCY_FORMAT_STR = '$%s'
 
         BANK_CASH = 8000

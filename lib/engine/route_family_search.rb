@@ -29,10 +29,11 @@ module Engine
       graph = game.graph_for_entity(corporation)
       @walk_corporation = graph.no_blocking? ? nil : corporation
       @nodes = graph.connected_nodes(corporation).keys
-      @cities = @nodes.reject { |node| node.town? || node.junction? }
+      @cities = @nodes.reject { |node| town_stop?(node) || node.junction? }
       @bypasses = @walk_corporation ? @game.auto_router_blocked_city_bypasses : 0
       @bypassed = 0
       @blocked = {}
+      @tokened = {}
       @legs = {}
       @tails = {}
       @revenues = {}
@@ -52,6 +53,7 @@ module Engine
       @train_keys = {}
       @leg_lists = {}
       @joinable = {}
+      @train_groups = {}
       @limits = {}
       @nodes.each { |node| @known[node] = true }
       @leg_index = 0
@@ -170,7 +172,7 @@ module Engine
       city = @cities[page[:city]]
       page[:city] += 1
       @family_seq = [city]
-      push_family_frame(page[:train], revenue(city, page[:train]), 0, 0, city.tokened_by?(@corporation))
+      push_family_frame(page[:train], revenue(city, page[:train]), 0, 0, tokened?(city))
     end
 
     def finish_page(page)
@@ -226,16 +228,23 @@ module Engine
                           stack[top + FRAME_SUM] + revenue(node, train),
                           stack[top + FRAME_TOWNS] + best_towns(legs, train),
                           stack[top + FRAME_HEXES] + best_hexes(legs, train),
-                          stack[top + FRAME_TOKENED] || node.tokened_by?(@corporation))
+                          stack[top + FRAME_TOKENED] || tokened?(node))
       end
     end
 
     def push_family_frame(train, sum, towns, hexes, tokened)
       seq = @family_seq
+      seq_visits = visits(seq)
+      cities = limit(train)[:cities]
+      if seq_visits > cities
+        seq.pop
+        return
+      end
+
       add_families(train, seq, sum, [towns, hexes]) if tokened && (seq.size == 1 || seq[0].object_id < seq[-1].object_id)
       last = seq[-1]
       bypass = seq.size > 1 && blocked?(last) ? 1 : 0
-      if seq.size >= limit(train)[:cities] || (seq.size > 1 && last.offboard?) || @bypassed + bypass > @bypasses
+      if (seq_visits == cities && !free_cities?) || (seq.size > 1 && last.offboard?) || @bypassed + bypass > @bypasses
         seq.pop
         return
       end
@@ -384,7 +393,7 @@ module Engine
 
       @known[node] = true
       @nodes << node
-      @cities << node unless node.town?
+      @cities << node unless town_stop?(node)
     end
 
     def collect_city_legs(city)
@@ -400,7 +409,7 @@ module Engine
             next if seen[node] || node.junction?
 
             seen[node] = true
-            if node.town?
+            if town_stop?(node)
               towns << node
               new_town = visited.equal?(path)
             else
@@ -426,6 +435,7 @@ module Engine
         keys: track_keys(paths),
         hexes: paths.map(&:hex).uniq,
         tracks: paths.map(&:track).uniq,
+        town_visits: visits(towns),
       }
     end
 
@@ -520,7 +530,7 @@ module Engine
       caps = @town_caps[train_key(train)] ||= {}
       return caps[cities] if caps.key?(cities)
 
-      slots = town_slots(train, cities)
+      slots = free_towns? ? nil : town_slots(train, cities)
       caps[cities] = slots && sorted_town_revenues(train).take(slots).sum
     end
 
@@ -533,7 +543,8 @@ module Engine
     end
 
     def sorted_town_revenues(train)
-      @town_revenues[train_key(train)] ||= @nodes.select(&:town?).map { |town| revenue(town, train) }.sort.reverse
+      @town_revenues[train_key(train)] ||=
+        @nodes.select { |node| town_stop?(node) }.map { |town| revenue(town, train) }.sort.reverse
     end
 
     def capped_towns(train, cities, towns)
@@ -541,8 +552,38 @@ module Engine
       cap && cap < towns ? cap : towns
     end
 
+    def tokened?(node)
+      @tokened.fetch(node) { @tokened[node] = @game.city_tokened_by?(node, @corporation) }
+    end
+
+    def town_stop?(node)
+      node.town? || node.pass?
+    end
+
+    def free_towns?
+      return @free_towns unless @free_towns.nil?
+
+      @free_towns = @nodes.any? { |node| town_stop?(node) && node.visit_cost.zero? }
+    end
+
+    def free_cities?
+      return @free_cities unless @free_cities.nil?
+
+      @free_cities = @nodes.any? { |node| !town_stop?(node) && node.visit_cost.zero? }
+    end
+
+    def visits(nodes)
+      sum = 0
+      index = 0
+      while index < nodes.size
+        sum += nodes[index].visit_cost
+        index += 1
+      end
+      sum
+    end
+
     def paid_towns(state)
-      slots = town_slots(state[:train], state[:seq].size)
+      slots = free_towns? ? nil : town_slots(state[:train], state[:seq_visits])
       revenues = state[:towns].keys.map { |town| revenue(town, state[:train]) }
       return revenues.sum unless slots
 
@@ -589,7 +630,7 @@ module Engine
         towns += best_towns(legs, train)
         hexes += best_hexes(legs, train)
       end
-      sum + capped_towns(train, seq.size, towns) + hexes
+      sum + capped_towns(train, visits(seq), towns) + hexes
     end
 
     def add_family(train, seq, value, start_tail, end_tail)
@@ -632,7 +673,9 @@ module Engine
         seq: seq,
         parts: parts,
         cities: cities,
-        cap: town_cap(train, seq.size),
+        cap: town_cap(train, visits(seq)),
+        seq_visits: visits(seq),
+        town_visits: 0,
         remaining_towns: remaining_towns,
         remaining_hexes: remaining_hexes,
         threshold: threshold,
@@ -657,8 +700,8 @@ module Engine
     end
 
     def choose(state, part, towns, hexes, &block)
-      seq = state[:seq]
-      return if state[:size] != Float::INFINITY && seq.size + state[:towns].size > state[:size]
+      state[:seq]
+      return if state[:size] != Float::INFINITY && state[:seq_visits] + state[:town_visits] > state[:size]
       return if below?(state, upper_bound(state, towns + state[:remaining_towns][part], hexes + state[:remaining_hexes][part]))
 
       if part == state[:parts].size
@@ -696,12 +739,14 @@ module Engine
         state[:first_leg] = leg[:id] if part.zero?
         leg[:keys].each { |key| state[:used][key] = true }
         leg[:towns].each { |town| state[:towns][town] = true }
+        state[:town_visits] += leg[:town_visits]
         added = leg[:paths].size
         state[:paths].concat(leg[:paths])
         choose(state, part + 1, leg_towns, leg_hexes, &block)
         state[:paths].pop(added)
         leg[:keys].each { |key| state[:used].delete(key) }
         leg[:towns].each { |town| state[:towns].delete(town) }
+        state[:town_visits] -= leg[:town_visits]
       end
     end
 
@@ -734,7 +779,14 @@ module Engine
       result = evaluated[key] ||= revenue_and_keys(train, connection)
       return unless result[:revenue]
 
-      yield({ key: key, train: train, connection: connection, revenue: result[:revenue], keys: result[:keys] })
+      yield({
+        key: key,
+        train: train,
+        group: train_group(train),
+        connection: connection,
+        revenue: result[:revenue],
+        keys: result[:keys],
+      })
     end
 
     def revenue_and_keys(train, connection)
@@ -842,13 +894,13 @@ module Engine
         position += 1
         break if sum + entry[:revenue] + search[:rest][index + 1] <= search[:best]
         next if bypasses + entry[:bypasses] > @bypasses
-        next if entry[:keys].any? { |key| search[:used][key] }
+        next if taken?(search[:used], entry)
 
-        entry[:keys].each { |key| search[:used][key] = true }
+        take!(search[:used], entry)
         search[:chosen] << entry
         search_combination(search, index + 1, sum + entry[:revenue], bypasses + entry[:bypasses])
         search[:chosen].pop
-        entry[:keys].each { |key| search[:used].delete(key) }
+        release!(search[:used], entry)
       end
       search_combination(search, index + 1, sum, bypasses) if sum + search[:rest][index + 1] > search[:best]
     end
@@ -856,19 +908,19 @@ module Engine
     def greedy_revenue(found, rest, first)
       used = {}
       chosen = [first]
-      first[:keys].each { |key| used[key] = true }
+      take!(used, first)
       rest.each do |index|
         partner = best_partner(found[index], used, chosen)
         next unless partner
 
-        partner[:keys].each { |key| used[key] = true }
+        take!(used, partner)
         chosen << partner
       end
       combination_revenue(chosen)
     end
 
     def best_partner(entries, used, chosen)
-      candidates = entries.reject { |entry| entry[:keys].any? { |key| used[key] } }.sort_by { |entry| -entry[:revenue] }
+      candidates = entries.reject { |entry| taken?(used, entry) }.sort_by { |entry| -entry[:revenue] }
       tried = 0
       while tried < candidates.size && tried < LOWER_BOUND_CANDIDATES
         return candidates[tried] if combination_revenue(chosen + [candidates[tried]])
@@ -876,6 +928,42 @@ module Engine
         tried += 1
       end
       candidates.first
+    end
+
+    def train_group(train)
+      @train_groups.fetch(train) { @train_groups[train] = autoroute_group(train) }
+    end
+
+    def autoroute_group(train)
+      groups = @game.class::TRAIN_AUTOROUTE_GROUPS
+      return 0 unless groups
+      return @trains.index(train) if groups == :each_train_separate
+
+      (groups.index { |group| group.include?(train.name) } || -1) + 1
+    end
+
+    def taken?(used, entry)
+      group_used = used[entry[:group]]
+      return false unless group_used
+
+      keys = entry[:keys]
+      index = 0
+      while index < keys.size
+        return true if group_used[keys[index]]
+
+        index += 1
+      end
+      false
+    end
+
+    def take!(used, entry)
+      group_used = used[entry[:group]] ||= {}
+      entry[:keys].each { |key| group_used[key] = true }
+    end
+
+    def release!(used, entry)
+      group_used = used[entry[:group]]
+      entry[:keys].each { |key| group_used.delete(key) }
     end
 
     def combination_revenue(entries)

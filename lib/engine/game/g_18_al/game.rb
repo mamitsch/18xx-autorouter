@@ -15,6 +15,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         include_meta(G18AL::Meta)
 
         CURRENCY_FORMAT_STR = '$%s'
@@ -378,6 +380,16 @@ module Engine
             !@recently_floated&.include?(entity)
 
           [{ lay: true, upgrade: true }, { lay: :not_if_upgraded, upgrade: false }]
+        end
+
+        def auto_router_hex_bonus_bound(corporation, _train, hex)
+          bonus = 0
+          route_bonuses.each_key do |type|
+            Array(abilities(corporation, type)).each do |ability|
+              bonus += (ability.amount.to_f / ability.hexes.size).ceil if ability.hexes.include?(hex.name)
+            end
+          end
+          bonus
         end
 
         private

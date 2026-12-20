@@ -15,6 +15,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         CURRENCY_FORMAT_STR = '%s F'
 
         BANK_CASH = 6000
@@ -305,6 +307,17 @@ module Engine
           super if corp == national
 
           "../logos/1836_jr/#{corp}"
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          bonus = super
+          return bonus if !stop.city? || !stop.tokened_by?(corporation)
+
+          bonus + (port_stops.map { |port| port.route_revenue(@phase, train) }.max || 0)
+        end
+
+        def port_stops
+          @hexes.flat_map { |hex| hex.tile.stops }.select { |stop| stop.groups.include?('port') }
         end
 
         def revenue_for(route, stops)

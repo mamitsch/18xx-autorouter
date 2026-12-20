@@ -42,6 +42,14 @@ describe Engine::RouteFamilySearch do
     'public/fixtures/1870/1870_game_end_bank.json' => [875, 1137],
     'public/fixtures/1817/16281.json' => [766, 779],
     'public/fixtures/18EU/74045.json' => [649, 660],
+    'public/fixtures/1882/1882_game_end_stock_market.json' => [646],
+    'public/fixtures/18Ardennes/18Ardennes_game_end_bank.json' => [359, 463],
+    'public/fixtures/1841/1841_game_end_bank.json' => [779],
+    'public/fixtures/1828Games/23366.json' => [119],
+    'public/fixtures/1880/1.json' => [374],
+    'public/fixtures/18Ireland/18Ireland_game_end_stock_market.json' => [640],
+    'public/fixtures/18Mag/hs_puhjabag_1762198060.json' => [928],
+    'public/fixtures/18Rhl/18Rhl_game_end_bank.json' => [187],
   }.each do |fixture, actions|
     it "finds the same best revenue as the path walk in #{fixture}" do
       searches(fixture, actions).each do |game, corporation, trains|
@@ -103,7 +111,7 @@ describe Engine::RouteFamilySearch do
   end
 
   it 'is opt-in per title' do
-    expect(Engine::Game::G1889::Game.new(%w[a b c]).auto_router_families?).to be(false)
-    expect(Engine::Game::G18NewEnglandNorth::Game.new(%w[a b c]).auto_router_families?).to be(false)
+    expect(Engine::Game::G1862::Game.new(%w[a b c]).auto_router_families?).to be(false)
+    expect(Engine::Game::G1822Africa::Game.new(%w[a b c]).auto_router_families?).to be(false)
   end
 end

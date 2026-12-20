@@ -13,6 +13,8 @@ module Engine
         include G1817DE::Entities
         include G1817DE::Map
 
+        AUTOROUTE_FAMILIES = true
+
         CURRENCY_FORMAT_STR = '%s ℳ'
 
         BANK_CASH = :unlimited

@@ -17,6 +17,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         attr_accessor :chattanooga_reached
 
         CURRENCY_FORMAT_STR = '$%s'

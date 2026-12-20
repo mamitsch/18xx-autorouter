@@ -153,6 +153,15 @@ module Engine
             tee_bonus(route, stops)
         end
 
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          bonus = super
+          bonus += FERRY_BONUS[train.name] || 0 if stop.offboard?
+          coord = stop.hex.coordinates
+          bonus += stop.route_revenue(@phase, train) if Map::MINE_HEXES.include?(coord) && corporation.assignments.key?(coord)
+          bonus += 60 * (train.multiplier || 1) if stop.city? && stop.tokened_by?(corporation)
+          bonus
+        end
+
         def submit_revenue_str(routes, _show_subsidy)
           train_revenue = routes_revenue(routes)
           fort_revenue = fort_bonus(routes)

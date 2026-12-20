@@ -1682,8 +1682,12 @@ module Engine
         { multiplier: 1, bonus: 0 }
       end
 
-      def auto_router_stop_bonus_bound(_corporation, _train, _stop)
-        0
+      def auto_router_stop_bonus_bound(corporation, _train, stop)
+        bonus = 0
+        corporation.all_abilities.each do |ability|
+          bonus += ability.amount if %i[hex_bonus hexes_bonus].include?(ability.type) && ability.hexes.include?(stop.hex.id)
+        end
+        bonus
       end
 
       def auto_router_hex_bonus_bound(_corporation, _train, _hex)
@@ -1713,8 +1717,9 @@ module Engine
         cities = nil
         towns = false
         distance.each do |entry|
-          cities = (cities || 0) + entry['visit'] if entry['nodes'].include?('city')
-          towns = true if entry['nodes'].include?('town')
+          nodes = entry['nodes']
+          cities = (cities || 0) + (entry['visit'] || entry['pay']) if nodes.include?('city') || nodes.include?('offboard')
+          towns = true if nodes.include?('town')
         end
         return nil unless cities
 

@@ -18,6 +18,8 @@ module Engine
         include Map
         include StubsAreRestricted
 
+        AUTOROUTE_FAMILIES = true
+
         attr_reader :drafted_companies, :parred_corporations
         attr_accessor :dump_token, :rj_token, :use_che_discount
 

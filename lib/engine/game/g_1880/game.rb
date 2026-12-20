@@ -16,6 +16,8 @@ module Engine
         include Entities
         include StubsAreRestricted
 
+        AUTOROUTE_FAMILIES = true
+
         attr_accessor :train_marker
         attr_reader :full_cap_event, :communism, :end_game_triggered, :saved_or_round, :final_operating_rounds,
                     :foreign_investors_operate, :rocket_train
@@ -625,6 +627,21 @@ module Engine
           return 'town' if stop.hex.tile.color == :blue
 
           super
+        end
+
+        def auto_router_family_limit(train)
+          limit = super
+          return limit if !limit || train.distance.is_a?(Numeric)
+
+          towns = train.distance.sum { |entry| entry['nodes'] == ['town'] ? entry['visit'] || entry['pay'] : 0 }
+          { stops: limit[:stops], cities: limit[:cities] + towns }
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          bonus = super
+          bonus += 20 if stop.hex == taiwan_hex && corporation.owner == taiwan_company&.owner
+          bonus += 50 if trans_siberian_hexes.include?(stop.hex)
+          bonus
         end
 
         def revenue_for(route, stops)

@@ -13,6 +13,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         ORANGE_GROUP = [
           'Beverly Hills Carriage',
           'South Bay Line',

@@ -11,6 +11,8 @@ module Engine
   module Game
     module G1848
       class Game < Game::Base
+        AUTOROUTE_FAMILIES = true
+
         attr_reader :sydney_adelaide_connected, :boe, :private_closed_triggered, :take_out_loan_triggered,
                     :can_buy_trains, :com_can_operate
 
@@ -674,6 +676,13 @@ module Engine
 
         def revenue_for(route, stops)
           super + K_BONUS[k_sum(route, stops)]
+        end
+
+        def auto_router_stop_bonus_bound(_corporation, train, stop)
+          return 0 if train.name == '2E'
+          return 0 if stop.hex.tile.label.to_s != 'K' && stop.hex.tile.future_label&.label.to_s != 'K'
+
+          K_BONUS.each_cons(2).map { |(_, low), (_, high)| high - low }.max
         end
 
         def k_sum(route, stops)

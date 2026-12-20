@@ -869,7 +869,7 @@ module Engine
           limit = super
           return limit if !limit || train.distance.is_a?(Numeric)
 
-          { stops: train.distance.sum { |entry| entry['visit'] }, cities: limit[:cities] }
+          { stops: train.distance.sum { |entry| entry['visit'] || entry['pay'] }, cities: limit[:cities] }
         end
 
         def auto_router_revenue_bound(corporation, _train, _first_stop, _last_stop)

@@ -15,6 +15,8 @@ module Engine
         include Map
         include G1822::Scenario
 
+        AUTOROUTE_FAMILIES = true
+
         BIDDING_BOX_START_MINOR = 'M24'
         BIDDING_BOX_START_MINOR_ADV = 'M14'
 

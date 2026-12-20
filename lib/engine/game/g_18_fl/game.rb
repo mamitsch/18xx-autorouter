@@ -16,6 +16,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         CURRENCY_FORMAT_STR = '$%s'
 
         BANK_CASH = 8000
@@ -241,6 +243,13 @@ module Engine
 
           # 3E doesn't count hotels.
           route.train.variant[:name] == '3E' ? revenue : revenue + (hotels * hotel_value)
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          bonus = super
+          bonus += 20 if corporation.assigned?(steamboat.id) && stop.hex.assigned?(steamboat.id)
+          bonus += hotel_value if train.variant[:name] != '3E' && stop.tile.icons.any? { |i| i.name == corporation.id }
+          bonus
         end
 
         def setup

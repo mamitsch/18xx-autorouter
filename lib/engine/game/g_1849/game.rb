@@ -19,6 +19,8 @@ module Engine
         include Map
         include InterestOnLoans
 
+        AUTOROUTE_FAMILIES = true
+
         CURRENCY_FORMAT_STR = 'L.%s'
 
         BANK_CASH = 7760
@@ -572,6 +574,18 @@ module Engine
             revenue
           end
           total + cnm_bonus(route.corporation, stops)
+        end
+
+        def auto_router_family_limit(train)
+          { stops: Float::INFINITY, cities: train.distance + 1 }
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          revenue = stop_revenue(stop, @phase, train)
+          revenue *= 2 if train.name == 'E' && DOUBLE_FOR_E_TRAIN.include?(stop.hex.id)
+          bonus = [revenue - stop.route_revenue(@phase, train), 0].max
+          bonus += 20 if corporation.assigned?('CNM') && stop.hex.assigned?('CNM')
+          bonus
         end
 
         def cnm_bonus(corp, stops)

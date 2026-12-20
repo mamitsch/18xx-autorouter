@@ -226,7 +226,7 @@ module Engine
     end
 
     def routes_from_families
-      return false if !@game.auto_router_families? || !@static.empty? || @trains.empty? || mixed_train_groups?
+      return false if !@game.auto_router_families? || !@static.empty? || @trains.empty?
       return false if @trains.any? { |train| @game.auto_router_family_limit(train).nil? }
 
       @family_search = RouteFamilySearch.new(@game, @corporation)
@@ -607,14 +607,6 @@ module Engine
         train_index -= 1
       end
       chosen
-    end
-
-    def mixed_train_groups?
-      return false unless @train_autoroute_group
-      return @trains.size > 1 if @train_autoroute_group == :each_train_separate
-
-      group = train_group(@trains[0], 0)
-      @trains.any? { |train| train_group(train, 0) != group }
     end
 
     def train_group(train, train_index)

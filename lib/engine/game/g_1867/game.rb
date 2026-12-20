@@ -20,6 +20,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         CURRENCY_FORMAT_STR = '$%s'
 
         BANK_CASH = 15_000
@@ -665,6 +667,16 @@ module Engine
           @national_reservations.delete(tile.hex.id)
           # Montreal only has the one city, given it should be reserved then next token should be valid
           tile.cities.first.place_token(@national, new_token, check_tokenable: false)
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          bonus = 0
+          corporation.companies.each do |company|
+            abilities(company, :hex_bonus) { |ability| bonus += ability.amount if ability.hexes.include?(stop.hex.id) }
+          end
+          name = stop.hex.name
+          bonus += 20 * (train.multiplier || 1) if self.class::BONUS_CAPITALS.include?(name) || name == self.class::BONUS_REVENUE
+          bonus
         end
 
         def revenue_for(route, stops)
