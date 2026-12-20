@@ -17,6 +17,8 @@ module Engine
         include CitiesPlusTownsRouteDistanceStr
         include DoubleSidedTiles
 
+        AUTOROUTE_FAMILIES = true
+
         attr_reader :can_acquire_minors
 
         attr_accessor :combined_trains, :luxury_carriages
@@ -57,6 +59,12 @@ module Engine
         COMBINED_BONUS = 200
 
         BONUS = 100
+
+        EAST_WEST_LABELS = %w[E W].freeze
+
+        BM_LABELS = %w[M B].freeze
+
+        GBI_HEXES = %w[E3 K5].freeze
 
         MINOR_TAKEOVER_COST = 100
 
@@ -850,9 +858,36 @@ module Engine
             revenue += gbi_bm_bonus(stops)[:revenue]
           end
 
-          revenue *= 2 if final_ors? && @round.round_num == @operating_rounds && north_corp?(route.train.owner)
+          revenue *= 2 if double_revenue?(route.train.owner)
 
           revenue
+        end
+
+        def double_revenue?(corporation)
+          final_ors? && @round.round_num == @operating_rounds && north_corp?(corporation)
+        end
+
+        def auto_router_family_limit(train)
+          limit = super
+          return limit if !limit || train.distance.is_a?(Numeric)
+
+          { stops: train.distance.sum { |entry| entry['visit'] || entry['pay'] }, cities: limit[:cities] }
+        end
+
+        def auto_router_revenue_bound(corporation, _train, _first_stop, _last_stop)
+          { multiplier: double_revenue?(corporation) ? 2 : 1, bonus: 0 }
+        end
+
+        def auto_router_stop_bonus_bound(_corporation, _train, stop)
+          label = stop.tile.label&.to_s
+          roles = 0
+          roles += 1 if EAST_WEST_LABELS.include?(label) || BM_LABELS.include?(label)
+          roles += 1 if GBI_HEXES.include?(stop.hex.id)
+          (BONUS * roles) / 2
+        end
+
+        def auto_router_hex_bonus_bound(corporation, _train, hex)
+          tokened_mountain_pass(hex, corporation) ? MOUNTAIN_PASS_TOKEN_BONUS[hex.id] : 0
         end
 
         def east_west_bonus(stops)
@@ -872,8 +907,8 @@ module Engine
         def gbi_bm_bonus(stops)
           bonus = { revenue: 0 }
 
-          bm = stops.find { |stop| %w[M B].include?(stop.tile.label&.to_s) }
-          gbi = stops.find { |stop| stop.hex.id == 'E3' || stop.hex.id == 'K5' }
+          bm = stops.find { |stop| BM_LABELS.include?(stop.tile.label&.to_s) }
+          gbi = stops.find { |stop| GBI_HEXES.include?(stop.hex.id) }
           if bm && gbi
             bonus[:revenue] += BONUS
             bonus[:description] = 'G/Bi to B/M'
