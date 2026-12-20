@@ -21,6 +21,8 @@ module Engine
         include Tiles
         include Trains
 
+        AUTOROUTE_FAMILIES = true
+
         # Minors that have been pledged in bids to start public companies.
         # Used by {Step::MajorAuction} to pass this information to
         # {Step::BuySellParSharesCompanies}. This is a hash whose keys are
