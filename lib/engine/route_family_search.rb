@@ -177,7 +177,7 @@ module Engine
     end
 
     def add_families(train, seq, sum, towns, tokened, size, max_cities, best_town, families)
-      if tokened
+      if tokened && (seq.size == 1 || seq[0].object_id < seq[-1].object_id)
         first = seq[0]
         last = seq[-1]
         towns = [towns, (size - seq.size) * best_town].min unless size == Float::INFINITY
