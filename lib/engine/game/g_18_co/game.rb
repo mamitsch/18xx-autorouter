@@ -14,6 +14,8 @@ module Engine
         include_meta(G18CO::Meta)
         include CitiesPlusTownsRouteDistanceStr
 
+        AUTOROUTE_FAMILIES = true
+
         attr_accessor :presidents_choice
 
         CURRENCY_FORMAT_STR = '$%s'
@@ -1309,6 +1311,12 @@ module Engine
           revenue += east_west_bonus(stops)[:revenue]
 
           revenue
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          bonus = super
+          bonus += 50 if EAST_HEXES.include?(stop.hex.name) || stop.hex.name == 'E1'
+          bonus
         end
 
         def east_west_bonus(stops)
