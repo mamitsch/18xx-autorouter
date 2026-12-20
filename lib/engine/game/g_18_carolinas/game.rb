@@ -14,6 +14,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         include DoubleSidedTiles
 
         attr_reader :corporation_power, :final_gauge, :north_hexes, :power_progress, :south_hexes,
