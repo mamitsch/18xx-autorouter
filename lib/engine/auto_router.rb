@@ -270,6 +270,7 @@ module Engine
 
     def routes_from_families
       return false if !@game.autoroute_families? || !@static.empty? || @train_autoroute_group || @trains.empty?
+      return false if @trains.any? { |train| @game.route_automaton_limit(train).nil? }
 
       connections = RouteFamilySearch.new(@game, @corporation).train_connections(@trains)
       @trains.each do |train|

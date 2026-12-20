@@ -18,6 +18,8 @@ module Engine
 
         attr_reader :nationalization, :sr_after_southern, :distance_graph
 
+        AUTOROUTE_FAMILIES = true
+
         CURRENCY_FORMAT_STR = '£%s'
 
         BANK_CASH = 10_000
@@ -890,6 +892,20 @@ module Engine
           else
             [0, 0]
           end
+        end
+
+        def route_blocked_city_bypasses
+          1
+        end
+
+        def route_city_blocked?(city, corporation)
+          custom_blocks?(city, corporation)
+        end
+
+        def route_revenue_bound(_corporation, train, _first_stop, _last_stop)
+          return [1, 0] unless train.owner == @depot
+
+          [1, 40 + (20 * (train.distance[0]['pay'] + train.distance[-1]['pay']))]
         end
 
         def custom_blocks?(node, corporation)

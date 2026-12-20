@@ -1690,6 +1690,22 @@ module Engine
         [1, 0]
       end
 
+      def route_stop_bonus_bound(_corporation, _train, _stop)
+        0
+      end
+
+      def route_hex_bonus_bound(_corporation, _train, _hex)
+        0
+      end
+
+      def route_blocked_city_bypasses
+        0
+      end
+
+      def route_city_blocked?(city, corporation)
+        city.blocks?(corporation)
+      end
+
       def route_automaton_limit(train)
         distance = train.distance
         return [distance, distance] if distance.is_a?(Numeric)

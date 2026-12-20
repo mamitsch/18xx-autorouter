@@ -14,6 +14,8 @@ module Engine
         include_meta(G18EU::Meta)
         include G18EU::Map
         include G18EU::Entities
+
+        AUTOROUTE_FAMILIES = true
         include G18EU::Market
         include G18EU::Trains
         include CitiesPlusTownsRouteDistanceStr
@@ -246,6 +248,18 @@ module Engine
 
         def revenue_for(route, stops)
           super + revenue_for_red_to_red_bonus(route, stops)
+        end
+
+        def route_revenue_bound(_corporation, _train, first_stop, last_stop)
+          return [1, 0] if first_stop.hex.tile.color != :red || last_stop.hex.tile.color != :red
+
+          [1, RED_TO_RED_BONUS[@phase.name][1]]
+        end
+
+        def route_automaton_limit(train)
+          return if pullman?(train)
+
+          super
         end
 
         def revenue_str(route)
