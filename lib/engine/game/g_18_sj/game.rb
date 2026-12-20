@@ -13,6 +13,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         attr_reader :edelsward
         attr_accessor :requisition_turn
 
@@ -237,6 +239,16 @@ module Engine
         MAIN_LINE_ICONS = %w[M-S G-S L-S].freeze
 
         BONUS_ICONS = %w[N S O V M m_lower_case B b_lower_case].freeze
+        ICON_BONUS_BOUNDS = {
+          'N' => 50,
+          'S' => 50,
+          'O' => 60,
+          'V' => 60,
+          'B' => 50,
+          'b_lower_case' => 25,
+          'M' => 50,
+          'm_lower_case' => 25,
+        }.freeze
 
         ASSIGNMENT_TOKENS = {
           'SB' => '/icons/18_sj/sb_token.svg',
@@ -898,6 +910,26 @@ module Engine
             gkb_bonuses << { hex: s.hex, key: key, amount: key.sub('GKB', '').to_i }
           end
           gkb_bonuses
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          bonus = super + stop.hex.tile.icons.sum { |icon| self.class::ICON_BONUS_BOUNDS[icon.name] || 0 }
+          bonus += sveabolaget_stop_bonus(corporation, stop)
+          bonus += gkb_stop_bonus(train, stop)
+          bonus += stop.route_revenue(@phase, train) if train.name == 'E' && tokened_hex_by(stop.hex, train.owner)
+          bonus
+        end
+
+        def sveabolaget_stop_bonus(corporation, stop)
+          return 0 if corporation != sveabolaget&.owner || !stop.hex.assigned?(sveabolaget.id)
+
+          30 * stop.hex.tile.icons.count { |icon| icon.name == 'port' }
+        end
+
+        def gkb_stop_bonus(train, stop)
+          return 0 if !gkb || train.owner != gkb.owner || !gkb_hex_assigned?(stop.hex)
+
+          ASSIGNMENT_TOKENS.find { |id, _| stop.hex.assigned?(id) }.first.sub('GKB', '').to_i
         end
 
         private
