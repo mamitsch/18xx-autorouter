@@ -18,6 +18,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         CURRENCY_FORMAT_STR = '$%s'
 
         BANK_CASH = :unlimited
@@ -667,6 +669,12 @@ module Engine
 
         def can_run_route?(entity)
           return false if entity.id == 'C&P' && @round.laid_hexes.empty?
+
+          super
+        end
+
+        def auto_router_family_limit(train)
+          return if train.owner&.id == 'C&P'
 
           super
         end
