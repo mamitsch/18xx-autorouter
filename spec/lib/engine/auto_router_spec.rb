@@ -45,6 +45,7 @@ describe Engine::AutoRouter do
     let(:trains) { game.route_trains(corporation).sort_by(&:price) }
 
     it 'gives the rest of its time to the path walk' do
+      allow(game).to receive(:auto_router_families?).and_return(true)
       router = described_class.new(game)
       allow(router).to receive(:path_walk_seconds).and_return(6)
 
