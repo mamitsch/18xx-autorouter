@@ -19,6 +19,8 @@ module Engine
       @legs = {}
       @tails = {}
       @revenues = {}
+      @evaluated = {}
+      @best_towns = {}
       @bounds = {}
       @families = {}
       collect_legs
@@ -119,6 +121,11 @@ module Engine
     end
 
     def best_towns(legs, train)
+      cache = @best_towns[train.name] ||= {}
+      cache[legs.object_id.to_s] ||= most_towns_revenue(legs, train)
+    end
+
+    def most_towns_revenue(legs, train)
       best = 0
       legs.each do |leg|
         sum = towns_revenue(leg[:towns], train)
@@ -286,12 +293,19 @@ module Engine
     end
 
     def evaluate(train, connection, key)
+      evaluated = @evaluated[train.name] ||= {}
+      result = evaluated[key] ||= revenue_and_keys(train, connection)
+      return unless result[:revenue]
+
+      yield({ key: key, train: train, connection: connection, revenue: result[:revenue], keys: result[:keys] })
+    end
+
+    def revenue_and_keys(train, connection)
       route = Engine::Route.new(@game, @phase, train, connection_data: connection)
       route.routes = [route]
-      value = route.revenue(suppress_check_route_combination: true)
-      yield({ key: key, train: train, connection: connection, revenue: value, keys: track_keys(route.paths) })
+      { revenue: route.revenue(suppress_check_route_combination: true), keys: track_keys(route.paths) }
     rescue GameError
-      nil
+      { revenue: nil }
     end
 
     def connection(paths)
