@@ -249,13 +249,13 @@ module Engine
           @milwaukee_to_rockford_hexes ||= %w[A7 E1].map { |id| hex_by_id(id) }
         end
 
-        def auto_router_hex_bonus_bound(_corporation, _train, hex)
-          hex.assigned?('farm') ? 10 : 0
+        def auto_router_hex_bonus_bound(corporation, train, hex)
+          super + (hex.assigned?('farm') ? 10 : 0)
         end
 
-        def auto_router_stop_bonus_bound(corporation, _train, stop)
+        def auto_router_stop_bonus_bound(corporation, train, stop)
           hex = stop.hex
-          bonus = 0
+          bonus = super
           bonus += 10 if hex.assigned?('GLS')
           bonus += 10 if hex.assigned?('FC') && corporation.assigned?('FC')
           bonus += 20 if milwaukee_to_great_lakes_hexes.include?(hex)
