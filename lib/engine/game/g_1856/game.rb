@@ -15,6 +15,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         CURRENCY_FORMAT_STR = '$%s'
 
         BANK_CASH = 12_000
@@ -352,6 +354,12 @@ module Engine
             revenue += stops.map { |s| s.hex.id }.uniq.sum { |id| ability.hexes.include?(id) ? ability.amount : 0 }
           end
           revenue
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          bonus = super
+          bonus += 20 if corporation.assigned?(port.id) && stop.hex.assigned?(port.id)
+          bonus
         end
 
         def port
