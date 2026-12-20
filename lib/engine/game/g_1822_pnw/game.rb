@@ -15,6 +15,8 @@ module Engine
         include G1822PNW::Map
         include G1822PNW::BuilderCubes
 
+        AUTOROUTE_FAMILIES = true
+
         attr_reader :minor_associations
 
         CERT_LIMIT = { 3 => 21, 4 => 15, 5 => 12 }.freeze
@@ -1063,6 +1065,14 @@ module Engine
           return 0 if route.train.owner.companies.any? { |c| portage_company?(c) }
 
           10 * route.all_hexes.count { |hex| @portage_tiles.include?(hex.tile.name) }
+        end
+
+        def auto_router_hex_bonus_bound(corporation, _train, hex)
+          bonus = 0
+          bonus += 10 * (corporation.companies.any? { |c| c.id == 'P14' } ? 2 : 1) if hex.assigned?('forest')
+          bonus += 30 if ski_hex?(hex)
+          bonus += mill_bonus_amount if mill_hex?(hex)
+          bonus
         end
 
         def revenue_for(route, stops)
