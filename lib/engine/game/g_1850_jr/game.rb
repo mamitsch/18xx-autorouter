@@ -13,6 +13,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         TRACK_RESTRICTION = :permissive
         SELL_BUY_ORDER = :sell_buy_sell
         TILE_RESERVATION_BLOCKS_OTHERS = :always
@@ -123,6 +125,10 @@ module Engine
         end
 
         STATUS_TEXT = Base::STATUS_TEXT.merge(Engine::Step::SingleDepotTrainBuy::STATUS_TEXT).freeze
+
+        def auto_router_revenue_bound(_corporation, _train, _first_stop, _last_stop)
+          { multiplier: 1.5, bonus: 0 }
+        end
 
         def revenue_for(route, stops)
           revenue = super
