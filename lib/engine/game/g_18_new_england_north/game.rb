@@ -13,6 +13,8 @@ module Engine
         include G18NewEnglandNorth::Entities
         include G18NewEnglandNorth::Map
 
+        AUTOROUTE_FAMILIES = true
+
         BANK_CASH = 6_000
         CERT_LIMIT = { 2 => 16, 3 => 12, 4 => 10 }.freeze
         STARTING_CASH = { 2 => 520, 3 => 400, 4 => 280 }.freeze
