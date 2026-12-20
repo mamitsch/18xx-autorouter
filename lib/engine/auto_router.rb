@@ -13,7 +13,7 @@ module Engine
     RESCUED = (defined?(JS::Error) ? [StandardError, JS::Error] : [StandardError]).freeze
 
     attr_accessor :running
-    attr_reader :automaton_used
+    attr_reader :automaton_used, :families_used
 
     def initialize(game, flash = nil)
       @game = game
@@ -223,7 +223,8 @@ module Engine
       @hexside_bits = Hash.new { |h, k| h[k] = 0 }     # map of hexside_id to bit number
       @next_hexside_bit = 0
       @automaton_used = routes_from_automaton
-      @node_index = @nodes.size if @automaton_used
+      @families_used = !@automaton_used && routes_from_families
+      @node_index = @nodes.size if @automaton_used || @families_used
     end
 
     def automaton_usable?
@@ -264,6 +265,21 @@ module Engine
     rescue *RESCUED => e
       LOGGER.error("route automaton failed for #{@corporation&.name} in #{@game.class.title}: #{e.class}: #{e.message}")
       @game.route_automaton(memory_mb: @route_memory).fail!(e)
+      clear_automaton_routes
+    end
+
+    def routes_from_families
+      return false if !@game.autoroute_families? || !@static.empty? || @train_autoroute_group || @trains.empty?
+
+      connections = RouteFamilySearch.new(@game, @corporation).train_connections(@trains)
+      @trains.each do |train|
+        connections[train].each do |connection|
+          add_connection_routes(connection, @hexside_bits, [train], @corporation, @train_routes)
+        end
+      end
+      true
+    rescue *RESCUED => e
+      LOGGER.error("route family search failed for #{@corporation&.name} in #{@game.class.title}: #{e.class}: #{e.message}")
       clear_automaton_routes
     end
 

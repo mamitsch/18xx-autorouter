@@ -22,6 +22,7 @@ require_relative '../game_error'
 require_relative '../option_error'
 require_relative '../graph'
 require_relative '../route_automaton'
+require_relative '../route_family_search'
 require_relative '../hex'
 require_relative '../minor'
 require_relative '../phase'
@@ -162,6 +163,7 @@ module Engine
       # Set in a title whose auto-router may take its routes from a RouteAutomaton (see route_automaton.rb).
       # Titles built on that title don't inherit it: each must be checked on its own fixtures.
       AUTOROUTE_AUTOMATON = false
+      AUTOROUTE_FAMILIES = false
 
       CERT_LIMIT_TYPES = %i[multiple_buy unlimited no_cert_limit].freeze
       # Does the cert limit decrease when a player becomes bankrupt?
@@ -1678,6 +1680,14 @@ module Engine
 
       def autoroute_automaton?
         self.class.const_defined?(:AUTOROUTE_AUTOMATON, false) && self.class::AUTOROUTE_AUTOMATON
+      end
+
+      def autoroute_families?
+        self.class.const_defined?(:AUTOROUTE_FAMILIES, false) && self.class::AUTOROUTE_FAMILIES
+      end
+
+      def route_revenue_bound(_corporation, _train, _first_stop, _last_stop)
+        [1, 0]
       end
 
       def route_automaton_limit(train)

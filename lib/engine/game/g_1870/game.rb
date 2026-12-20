@@ -14,6 +14,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         attr_accessor :sell_queue, :connection_run, :reissued
 
         CURRENCY_FORMAT_STR = '$%s'
@@ -451,6 +453,21 @@ module Engine
         def destination_hex(corporation)
           ability = corporation.abilities.first
           hexes.find { |h| h.name == ability.hexes.first } if ability
+        end
+
+        def route_revenue_bound(corporation, train, first_stop, last_stop)
+          bonus = 0
+          bonus += 10 if corporation.assigned?('SCC')
+          bonus += 20 if corporation.assigned?('GSCᶜ')
+          bonus += corporation.assigned?('GSC') ? 20 : 10 if hexes.any? { |hex| hex.assigned?('GSC') }
+          destination = destination_hex(corporation)
+          return [1, bonus] if !destination || destination.assigned?(corporation)
+
+          destination_bonus = 0
+          [first_stop, last_stop].each do |stop|
+            destination_bonus = [destination_bonus, stop.route_revenue(phase, train)].max if stop.hex == destination
+          end
+          [1, bonus + destination_bonus]
         end
 
         def revenue_for(route, stops)

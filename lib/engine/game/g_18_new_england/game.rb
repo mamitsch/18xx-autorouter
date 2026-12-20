@@ -13,6 +13,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         CURRENCY_FORMAT_STR = '$%s'
         BANK_CASH = 12_000
         CERT_LIMIT = { 3 => 20, 4 => 16, 5 => 13 }.freeze
@@ -566,6 +568,16 @@ module Engine
           # express trains can ignore towns
           city_stops = visits.count { |node| node.city? || node.offboard? }
           raise GameError, 'Route has too many cities/offboards' if city_stops > route.train.distance
+        end
+
+        def route_automaton_limit(train)
+          return super unless express_train?(train)
+
+          [Float::INFINITY, train.distance]
+        end
+
+        def route_revenue_bound(_corporation, train, _first_stop, _last_stop)
+          [revenue_multiplier(train), 0]
         end
 
         def check_other(route)
