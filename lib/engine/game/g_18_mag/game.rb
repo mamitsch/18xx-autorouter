@@ -10,6 +10,8 @@ module Engine
       class Game < Game::Base
         include_meta(G18Mag::Meta)
 
+        AUTOROUTE_FAMILIES = true
+
         include DoubleSidedTiles
 
         attr_reader :tile_groups, :unused_tiles, :sik, :skev, :ldsteg, :mavag, :raba, :snw, :gc, :ciwl, :terrain_tokens
@@ -688,6 +690,26 @@ module Engine
 
           stops.select { |s| s.visit_cost.positive? }.sum { |stop| stop.route_revenue(route.phase, route.train) } +
             raba_add + ciwl_add + (corp_tokens * CORP_TOKEN_REVENUE)
+        end
+
+        def auto_router_revenue_bound(_corporation, _train, _first_stop, _last_stop)
+          bonus = raba_delta(@phase)
+          bonus += ciwl_delta if new_major?
+          { multiplier: 1, bonus: bonus }
+        end
+
+        def auto_router_family_limit(train)
+          return super unless @round.rail_cars.include?(multiplayer? ? 'G&C' : 'RABA')
+
+          gc_distance = gc_train_distance(train.distance)
+          cities = gc_distance.find { |n| n['nodes'].include?('city') }['visit']
+          { stops: gc_distance.sum { |n| n['visit'] }, cities: cities }
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          bonus = super
+          bonus += stop.tokens.count { |t| t&.corporation&.corporation? } * CORP_TOKEN_REVENUE if stop.city?
+          bonus
         end
 
         def raba_delta(phase)
