@@ -13,6 +13,8 @@ module Engine
         include G1849Boot::Entities
         include G1849Boot::Map
 
+        AUTOROUTE_FAMILIES = true
+
         CURRENCY_FORMAT_STR = 'L.%s'
 
         BANK_CASH = 7760
