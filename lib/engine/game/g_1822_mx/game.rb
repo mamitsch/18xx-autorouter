@@ -13,6 +13,8 @@ module Engine
         include G1822MX::Entities
         include G1822MX::Map
 
+        AUTOROUTE_FAMILIES = true
+
         attr_accessor :ndem_acting_player, :number_ndem_shares, :ndem_state
 
         CERT_LIMIT = { 2 => 27, 3 => 16, 4 => 13, 5 => 10 }.freeze
