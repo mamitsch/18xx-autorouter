@@ -106,6 +106,14 @@ module Engine
       result
     end
 
+    def best_connections
+      result = {}
+      @trains.each_with_index do |train, index|
+        result[train] = @best_entries[index][:connection] if @best_entries[index]
+      end
+      result
+    end
+
     private
 
     def train_key(train)

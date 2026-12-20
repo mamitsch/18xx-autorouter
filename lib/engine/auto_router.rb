@@ -9,6 +9,7 @@ module Engine
   class AutoRouter
     TIMEOUT_CHECK_INTERVAL = 256
     FRAME_SLICE_SECONDS = 0.03
+    PREVIEW_SECONDS = 2
     RESCUED = (defined?(JS::Error) ? [StandardError, JS::Error] : [StandardError]).freeze
     FAMILY_SEARCH_SHARE = 0.5
 
@@ -199,6 +200,8 @@ module Engine
       @path_walk_timed_out = false
       @walk_count = 0
       @path_walk_seconds = 0
+      @last_preview_seconds = 0
+      @preview_revenue = 0
 
       @skip_paths = if @train_autoroute_group.nil?
                       @static.flat_map(&:paths).reject { |path| shared_track?(path) }.to_h { |path| [path, true] }
@@ -550,7 +553,10 @@ module Engine
 
       begin
         walk_path_slice { path_search_finished? || Time.now - @slice_start > FRAME_SLICE_SECONDS }
-        return next_frame { walk_path_between_frames(callback) } unless path_search_finished?
+        unless path_search_finished?
+          show_preview(callback) if preview_due?
+          return next_frame { walk_path_between_frames(callback) }
+        end
 
         train_routes, path_walk_timed_out = finish_path_search
       rescue *RESCUED => e
@@ -559,6 +565,82 @@ module Engine
 
       @flash&.call('Auto route path walk failed to complete (PATH TIMEOUT)') if path_walk_timed_out
       route(train_routes, callback)
+    end
+
+    def preview_due?
+      @static.empty? && @path_walk_seconds - @last_preview_seconds >= PREVIEW_SECONDS
+    end
+
+    def show_preview(callback)
+      @last_preview_seconds = @path_walk_seconds
+      routes = @family_search && !@family_connections ? family_preview_routes : preview_routes(@train_routes)
+      return if routes.empty?
+
+      revenue = real_revenue(routes)
+      return if revenue <= @preview_revenue
+
+      @preview_revenue = revenue
+      callback&.call(routes)
+    end
+
+    def family_preview_routes
+      train_routes = Hash.new { |h, k| h[k] = [] }
+      @family_search.best_connections.each do |train, connection|
+        add_connection_routes(connection, @hexside_bits, [train], @corporation, train_routes)
+      end
+      preview_routes(train_routes)
+    end
+
+    def preview_routes(train_routes)
+      chosen = []
+      group_bits = {}
+      train_index = @trains.size - 1
+      while train_index >= 0
+        train = @trains[train_index]
+        group = train_group(train, train_index)
+        bits = group_bits[group] || [0]
+        best = nil
+        routes = train_routes[train]
+        route_index = 0
+        while route_index < routes.size
+          route = routes[route_index]
+          best = route if (!best || route.revenue > best.revenue) && !bitfields_conflict?(route.bitfield, bits)
+          route_index += 1
+        end
+        if best
+          chosen << best.clone
+          group_bits[group] = merge_bitfields(bits, best.bitfield)
+        end
+        train_index -= 1
+      end
+      chosen
+    end
+
+    def train_group(train, train_index)
+      return 0 unless @train_autoroute_group
+      return train_index if @train_autoroute_group == :each_train_separate
+
+      @train_autoroute_group.index { |group| group.include?(train.name) }.to_i + 1
+    end
+
+    def bitfields_conflict?(left, right)
+      index = [left.size, right.size].min - 1
+      while index >= 0
+        return true if left[index].anybits?(right[index])
+
+        index -= 1
+      end
+      false
+    end
+
+    def merge_bitfields(left, right)
+      merged = []
+      index = 0
+      while index < left.size || index < right.size
+        merged << ((left[index] || 0) | (right[index] || 0))
+        index += 1
+      end
+      merged
     end
 
     def path_walk_failed(error, static_routes, callback)
