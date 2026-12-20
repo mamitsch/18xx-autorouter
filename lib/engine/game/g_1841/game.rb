@@ -16,6 +16,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         attr_reader :corporation_info, :done_this_round, :transform_state
 
         CURRENCY_FORMAT_STR = 'L.%s'
@@ -849,6 +851,11 @@ module Engine
 
         def revenue_for(route, stops)
           stops.sum { |stop| game_route_revenue(stop, route.phase, route.train) }
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          revenue = game_route_revenue(stop, @phase, train)
+          super + [revenue - stop.route_revenue(@phase, train), 0].max
         end
 
         # route must have at least two cities, non-port towns or offboards
