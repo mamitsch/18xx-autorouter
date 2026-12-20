@@ -13,6 +13,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         CORPORATIONS_WITHOUT_NEUTRAL = %w[CPR CN].freeze
 
         CURRENCY_FORMAT_STR = '$%s'
@@ -304,6 +306,12 @@ module Engine
 
           # Some companies might no longer have valid routes
           @graph.clear_graph_for_all
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          bonus = super
+          bonus += 50 if %w[I1 B2 B12].include?(stop.hex.name)
+          bonus
         end
 
         def revenue_for(route, stops)
