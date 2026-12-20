@@ -28,6 +28,8 @@ module Engine
 
         DOUBLE_HEX = %w[G13 I15 AB22 AG13 AH10].freeze
 
+        AUTOROUTE_FAMILIES = true
+
         BIDDING_BOX_START_MINOR = 'M6'
         BIDDING_BOX_START_CONCESSION = 'C2'
         BIDDING_BOX_START_PRIVATE = 'P1'
@@ -493,6 +495,25 @@ module Engine
           str += grain_and_port_bonus(route.train, route.visited_stops)[:description]
 
           str
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          bonus = super
+          if stop.hex == @sawmill_hex && receives_sawmill_bonus?(corporation)
+            bonus += (train_type(train) == :etrain ? 4 : 2) * @sawmill_bonus
+          end
+          return bonus if corporation.type == :minor
+
+          bonus += 10 if GRAIN_ELEVATORS.include?(stop.hex.id)
+          bonus += 20 if EAST_PORTS.include?(stop.hex.id) || WEST_PORTS.include?(stop.hex.id)
+          bonus
+        end
+
+        def auto_router_family_limit(train)
+          limit = super
+          return limit if !limit || train != @train_with_grain
+
+          { stops: Float::INFINITY, cities: limit[:cities] + GRAIN_ELEVATOR_COUNT }
         end
 
         def sawmill_bonus(routes)
