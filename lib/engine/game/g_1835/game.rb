@@ -12,6 +12,8 @@ module Engine
   module Game
     module G1835
       class Game < Game::Base
+        AUTOROUTE_FAMILIES = true
+
         attr_accessor :pr_can_form, :conversion_choice_during_or
         attr_reader :preussen_may_float
 
