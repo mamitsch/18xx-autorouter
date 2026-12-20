@@ -898,6 +898,10 @@ module Engine
           1
         end
 
+        def check_connected_uses_other_routes?
+          true
+        end
+
         def route_town_allowance(train, cities)
           allowance = train.distance[0]['pay'] - cities
           allowance += train.distance[-1]['pay'] if !@nationalization && !loaner_new_rules_train?(train)
