@@ -15,6 +15,8 @@ module Engine
         include Map
         include CompanyPriceUpToFace
 
+        AUTOROUTE_FAMILIES = true
+
         TRACK_RESTRICTION = :semi_restrictive
         SELL_BUY_ORDER = :sell_buy
         CURRENCY_FORMAT_STR = 'fl. %s'
