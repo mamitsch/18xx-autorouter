@@ -13,6 +13,8 @@ module Engine
         include G18NY1E::Entities
         include G18NY1E::Map
 
+        AUTOROUTE_FAMILIES = true
+
         PHASES = [
           {
             name: '2H',
