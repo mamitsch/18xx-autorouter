@@ -12,6 +12,7 @@ describe Engine::RouteFamilySearch do
     search = lambda do |index, sum, chosen|
       if index == lists.size
         revenue = chosen.empty? ? 0 : router.real_revenue(chosen.map(&:clone))
+        expect(revenue).to be <= chosen.sum(&:revenue)
         best = [revenue, chosen.dup] if revenue > best[0]
         return
       end

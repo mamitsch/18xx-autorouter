@@ -160,8 +160,6 @@ module Engine
       # a default group.
       TRAIN_AUTOROUTE_GROUPS = nil
 
-      # Set in a title whose auto-router may take its routes from a RouteAutomaton (see route_automaton.rb).
-      # Titles built on that title don't inherit it: each must be checked on its own fixtures.
       AUTOROUTE_AUTOMATON = false
       AUTOROUTE_FAMILIES = false
 
@@ -1700,6 +1698,10 @@ module Engine
 
       def route_blocked_city_bypasses
         0
+      end
+
+      def route_town_allowance(_train, _cities)
+        nil
       end
 
       def route_city_blocked?(city, corporation)

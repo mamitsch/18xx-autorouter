@@ -231,8 +231,6 @@ module Engine
       @game.autoroute_automaton? && @static.empty? && @train_autoroute_group.nil? && !@trains.empty?
     end
 
-    # Fills the routes per train from the game's route automaton instead of walking the graph.
-    # Returns false if the automaton can't serve this map; the path walk then runs as before.
     def routes_from_automaton
       return false unless automaton_usable?
 
@@ -272,15 +270,54 @@ module Engine
       return false if !@game.autoroute_families? || !@static.empty? || @train_autoroute_group || @trains.empty?
       return false if @trains.any? { |train| @game.route_automaton_limit(train).nil? }
 
-      connections = RouteFamilySearch.new(@game, @corporation).train_connections(@trains)
-      @trains.each do |train|
-        connections[train].each do |connection|
-          add_connection_routes(connection, @hexside_bits, [train], @corporation, @train_routes)
-        end
-      end
+      @family_search = RouteFamilySearch.new(@game, @corporation)
+      @family_search.start(@trains)
+      @family_connections = nil
+      @family_timed_out = false
       true
     rescue *RESCUED => e
-      LOGGER.error("route family search failed for #{@corporation&.name} in #{@game.class.title}: #{e.class}: #{e.message}")
+      family_search_failed(e)
+    end
+
+    def step_family_search
+      return add_family_connection if @family_connections
+
+      if path_timed_out?
+        @family_timed_out = true
+        queue_family_connections(@family_search.partial_result)
+      elsif @family_search.step!
+        queue_family_connections(@family_search.result)
+      end
+    rescue *RESCUED => e
+      family_search_failed(e)
+      @node_index = 0
+    end
+
+    def queue_family_connections(connections)
+      @family_connections = []
+      @trains.each do |train|
+        (connections[train] || []).each { |connection| @family_connections << [train, connection] }
+      end
+      @family_connection_index = 0
+    end
+
+    def add_family_connection
+      if @family_connection_index >= @family_connections.size
+        @family_search = nil
+        @path_walk_timed_out = @family_timed_out
+        return
+      end
+
+      train, connection = @family_connections[@family_connection_index]
+      @family_connection_index += 1
+      add_connection_routes(connection, @hexside_bits, [train], @corporation, @train_routes)
+    end
+
+    def family_search_failed(error)
+      LOGGER.error("route family search failed for #{@corporation&.name} in #{@game.class.title}: "\
+                   "#{error.class}: #{error.message}")
+      @family_search = nil
+      @families_used = false
       clear_automaton_routes
     end
 
@@ -292,7 +329,7 @@ module Engine
     end
 
     def path_search_finished?
-      @path_walk_timed_out || @node_index >= @nodes.size
+      @path_walk_timed_out || (!@family_search && @node_index >= @nodes.size)
     end
 
     def path_timed_out?
@@ -311,6 +348,8 @@ module Engine
     end
 
     def walk_next_node
+      return step_family_search if @family_search
+
       if path_timed_out?
         LOGGER.debug('Path timeout reached')
         @path_walk_timed_out = true
@@ -436,8 +475,6 @@ module Engine
       @walk_count = walk_count
     end
 
-    # Builds a route for each train over the connection and keeps the ones the game accepts.
-    # Returns true if no train can run a longer route over it.
     def add_connection_routes(connection, hexside_bits, trains, corporation, train_routes)
       bitfield = bitfield_from_connection(connection, hexside_bits)
       # count unique city and town stops
@@ -570,7 +607,7 @@ module Engine
 
     def show_preview(callback)
       @last_preview_seconds = @path_walk_seconds
-      routes = preview_routes
+      routes = @family_search && !@family_connections ? family_preview_routes : preview_routes(@train_routes)
       return if routes.empty?
 
       revenue = real_revenue(routes)
@@ -580,7 +617,15 @@ module Engine
       callback&.call(routes)
     end
 
-    def preview_routes
+    def family_preview_routes
+      train_routes = Hash.new { |h, k| h[k] = [] }
+      @family_search.best_connections.each do |train, connection|
+        add_connection_routes(connection, @hexside_bits, [train], @corporation, train_routes)
+      end
+      preview_routes(train_routes)
+    end
+
+    def preview_routes(train_routes)
       chosen = []
       group_bits = {}
       train_index = @trains.size - 1
@@ -589,7 +634,7 @@ module Engine
         group = train_group(train, train_index)
         bits = group_bits[group] || [0]
         best = nil
-        routes = @train_routes[train]
+        routes = train_routes[train]
         route_index = 0
         while route_index < routes.size
           route = routes[route_index]

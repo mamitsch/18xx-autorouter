@@ -898,6 +898,16 @@ module Engine
           1
         end
 
+        def route_town_allowance(train, cities)
+          allowance = train.distance[0]['pay'] - cities
+          allowance += train.distance[-1]['pay'] if !@nationalization && !loaner_new_rules_train?(train)
+          allowance
+        end
+
+        def loaner_new_rules_train?(train)
+          train.owner == @depot && !option_original_insolvency?
+        end
+
         def route_city_blocked?(city, corporation)
           custom_blocks?(city, corporation)
         end
@@ -1047,7 +1057,7 @@ module Engine
         end
 
         def loaner_new_rules?(route)
-          loaner?(route) && !option_original_insolvency?
+          loaner_new_rules_train?(route.train)
         end
 
         def loaner_orig_rules?(route)
