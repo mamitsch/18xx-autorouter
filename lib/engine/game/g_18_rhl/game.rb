@@ -13,6 +13,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         attr_reader :osterath_tile
 
         CURRENCY_FORMAT_STR = '%sM'
@@ -749,6 +751,22 @@ module Engine
           revenue_info(route, rge, revenue_stops).each { |b| revenue += b[:revenue] } unless rge
 
           revenue
+        end
+
+        def auto_router_family_limit(train)
+          return if train.name == '8'
+
+          limit = super
+          limit && { stops: limit[:stops] + 1, cities: limit[:cities] + 1 }
+        end
+
+        def auto_router_stop_bonus_bound(_corporation, _train, stop)
+          hex = stop.hex
+          montan_share = brown_phase? ? 20 : 10
+          bonus = %w[K S].count { |icon| hex.tile.icons.any? { |i| i.name == icon } } * montan_share
+          bonus += (2 * montan_share) + (10 * @eastern_ruhr_connections.size) + 80 if EASTERN_RUHR_HEXES.include?(hex.id)
+          bonus += 30 if optional_ratingen_variant && hex.id == RATINGEN_HEX
+          bonus
         end
 
         def get_selected_rge_stops(revenue_stops)
