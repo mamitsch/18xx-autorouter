@@ -9,6 +9,8 @@ module Engine
       class Game < G18Chesapeake::Game
         include_meta(G18ChesapeakeOffTheRails::Meta)
 
+        AUTOROUTE_FAMILIES = true
+
         BANK_CASH = 12_000
 
         MARKET = [
