@@ -935,12 +935,12 @@ module Engine
           super
         end
 
-        def auto_router_hex_bonus_bound(_corporation, _train, hex)
+        def auto_router_hex_bonus_bound(corporation, train, hex)
           tile = hex.tile
-          return 0 if tile.color == :white
+          bonus = super
+          return bonus if tile.color == :white
 
           resources = tile_resources(tile)
-          bonus = 0
           bonus += 10 if resources.include?(:coal)
           bonus += ORE20_TILES.include?(tile.name) ? 20 : 10 if resources.include?(:ore)
           bonus += phase_5_or_later? ? 20 : 10 if resources.include?(:oil)
@@ -949,7 +949,7 @@ module Engine
 
         def auto_router_stop_bonus_bound(corporation, train, stop)
           hex = stop.hex
-          bonus = 0
+          bonus = super
           bonus += 20 if train_upgrade?(train, 'P') && !RURAL_TILES.include?(stop.tile.name)
           bonus += hex.tile.icons.sum { |icon| plus_ten_icon_bonus(icon.name) }
           bonus += 10 if company_by_id('P8').owner == corporation && @p8_hexes.include?(hex)
