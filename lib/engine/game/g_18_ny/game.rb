@@ -16,6 +16,8 @@ module Engine
         include G18NY::Map
         include InterestOnLoans
 
+        AUTOROUTE_FAMILIES = true
+
         attr_reader :privates_closed, :first_nyc_owner
         attr_accessor :stagecoach_token, :capitalization_round
 
@@ -706,6 +708,24 @@ module Engine
           revenue += coal_revenue(@round.current_operator)
 
           revenue
+        end
+
+        def auto_router_combination_bonus_bound(corporation, _trains)
+          connection_bonus_revenue(corporation) + coal_revenue(corporation)
+        end
+
+        def auto_router_family_limit(train)
+          return super unless train.distance.is_a?(Numeric)
+
+          { stops: Float::INFINITY, cities: train.distance + 3 }
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          bonus = super
+          red = stop.hex.tile.color == :red
+          bonus += bonus_revenue(train, [stop])
+          bonus += 10 if red || stop.hex.assigned?('connection_bonus')
+          bonus
         end
 
         def connection_bonus_revenue(entity)
