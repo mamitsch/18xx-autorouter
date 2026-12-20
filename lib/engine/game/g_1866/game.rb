@@ -18,6 +18,8 @@ module Engine
         include InterestOnLoans
         include CitiesPlusTownsRouteDistanceStr
 
+        AUTOROUTE_FAMILIES = true
+
         GAME_END_CHECK = {
           stock_market: :current_round,
           stock_market_st: :three_rounds,
@@ -1897,6 +1899,10 @@ module Engine
           return false unless corporation
 
           corporation.type == :minor_national
+        end
+
+        def auto_router_family_limit(train)
+          national_corporation?(train.owner) ? nil : super
         end
 
         def national_corporation?(corporation)
