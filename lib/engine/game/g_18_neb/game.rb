@@ -13,6 +13,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         attr_reader :cattle_token_hex
 
         DEPOT_CLASS = G18Neb::Depot
@@ -471,6 +473,15 @@ module Engine
           str = route.hexes.map { |h| stop_hexes.include?(h) ? h&.name : "(#{h&.name})" }.join('-')
           str += ' + EW' if east_west_route?(route.stops)
           str
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          bonus = super
+          if %w[E W].include?(stop.tile.label&.to_s)
+            bonus += @hexes.flat_map { |hex| hex.tile.stops }.map { |s| s.route_revenue(@phase, train) }.max || 0
+          end
+          bonus += 20 if stop.hex.assigned?(self.class::CATTLE_OPEN_ICON) || stop.hex.assigned?(self.class::CATTLE_CLOSED_ICON)
+          bonus
         end
 
         def east_west_route?(stops)
