@@ -26,6 +26,8 @@ module Engine
         include G18MT::Companies
         include G18MT::Corporations
 
+        AUTOROUTE_FAMILIES = true
+
         CURRENCY_FORMAT_STR = '$%s'
 
         BANK_CASH = 8000
@@ -183,6 +185,12 @@ module Engine
           revenue += east_west_bonus(stops)[:revenue]
 
           revenue
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          bonus = super
+          bonus += 50 if stop.groups.include?('W') || stop.groups.include?('E')
+          bonus
         end
 
         def east_west_bonus(stops)
