@@ -777,7 +777,7 @@ module Engine
           false
         end
 
-        def route_stop_bonus_bound(_corporation, train, stop)
+        def auto_router_stop_bonus_bound(_corporation, train, stop)
           bonus = stop.hex.assigned?('bridge') ? 10 : 0
           return bonus if !option_modern_trains? || ![7, 8].include?(train.distance)
           return bonus if !stop.city? || !stop.tokened_by?(train.owner)
@@ -785,7 +785,7 @@ module Engine
           bonus + (train.distance == 7 ? 10 : 20)
         end
 
-        def route_hex_bonus_bound(_corporation, _train, hex)
+        def auto_router_hex_bonus_bound(_corporation, _train, hex)
           (hex.assigned?('mine') ? 10 : 0) + (hex.assigned?('ranch') ? 10 : 0)
         end
 

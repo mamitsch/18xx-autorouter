@@ -5,12 +5,21 @@ require_relative 'route'
 
 module Engine
   class RouteFamilySearch
+    class BoundExceeded < StandardError; end
+
     LOWER_BOUND_FACTORS = [1.0, 0.9, 0.75, 0.5, 0.0].freeze
     LOWER_BOUND_CANDIDATES = 200
     LOWER_BOUND_STARTS = 10
     LOWER_BOUND_CHECKS = 1000
     FAMILY_STEP_NODES = 2000
     FAMILY_FRAME = 7
+    FRAME_CHILDREN = 0
+    FRAME_INDEX = 1
+    FRAME_SUM = 2
+    FRAME_TOWNS = 3
+    FRAME_HEXES = 4
+    FRAME_TOKENED = 5
+    FRAME_BYPASS = 6
     FAMILY_PAGE_SIZE = 50_000
 
     def initialize(game, corporation)
@@ -21,7 +30,7 @@ module Engine
       @walk_corporation = graph.no_blocking? ? nil : corporation
       @nodes = graph.connected_nodes(corporation).keys
       @cities = @nodes.reject { |node| node.town? || node.junction? }
-      @bypasses = @walk_corporation ? @game.route_blocked_city_bypasses : 0
+      @bypasses = @walk_corporation ? @game.auto_router_blocked_city_bypasses : 0
       @bypassed = 0
       @blocked = {}
       @legs = {}
@@ -42,6 +51,7 @@ module Engine
       @known = {}
       @train_keys = {}
       @leg_lists = {}
+      @joinable = {}
       @limits = {}
       @nodes.each { |node| @known[node] = true }
       @leg_index = 0
@@ -62,6 +72,7 @@ module Engine
       @best_entries = Array.new(trains.size)
       @scans = nil
       @factor = 0
+      @combination_bonus = @game.auto_router_combination_bonus_bound(@corporation, trains)
       @result = nil
       @stage = :legs
     end
@@ -195,23 +206,27 @@ module Engine
       budget = FAMILY_STEP_NODES
       while budget.positive? && !stack.empty?
         top = stack.size - FAMILY_FRAME
-        children = stack[top]
-        index = stack[top + 1]
+        children = stack[top + FRAME_CHILDREN]
+        index = stack[top + FRAME_INDEX]
         if index >= children.size
-          @bypassed -= stack[top + 6]
+          @bypassed -= stack[top + FRAME_BYPASS]
           stack.pop(FAMILY_FRAME)
           @family_seq.pop
           next
         end
 
         node, legs = children[index]
-        stack[top + 1] = index + 1
+        stack[top + FRAME_INDEX] = index + 1
         next if @family_seq.include?(node)
+        next if @family_seq.size > 1 && !joinable?(@family_seq[-2], @family_seq[-1], node)
 
         budget -= 1
         @family_seq << node
-        push_family_frame(train, stack[top + 2] + revenue(node, train), stack[top + 3] + best_towns(legs, train),
-                          stack[top + 4] + best_hexes(legs, train), stack[top + 5] || node.tokened_by?(@corporation))
+        push_family_frame(train,
+                          stack[top + FRAME_SUM] + revenue(node, train),
+                          stack[top + FRAME_TOWNS] + best_towns(legs, train),
+                          stack[top + FRAME_HEXES] + best_hexes(legs, train),
+                          stack[top + FRAME_TOKENED] || node.tokened_by?(@corporation))
       end
     end
 
@@ -220,13 +235,33 @@ module Engine
       add_families(train, seq, sum, [towns, hexes]) if tokened && (seq.size == 1 || seq[0].object_id < seq[-1].object_id)
       last = seq[-1]
       bypass = seq.size > 1 && blocked?(last) ? 1 : 0
-      if seq.size >= limit(train)[1] || (seq.size > 1 && last.offboard?) || @bypassed + bypass > @bypasses
+      if seq.size >= limit(train)[:cities] || (seq.size > 1 && last.offboard?) || @bypassed + bypass > @bypasses
         seq.pop
         return
       end
 
       @bypassed += bypass
       @family_stack.push(leg_list(last), 0, sum, towns, hexes, tokened, bypass)
+    end
+
+    def joinable?(first, middle, last)
+      cache = (@joinable[first] ||= {})[middle] ||= {}
+      return cache[last] if cache.key?(last)
+
+      cache[last] = compatible_legs?(@legs[first][middle], @legs[middle][last])
+    end
+
+    def compatible_legs?(incoming, outgoing)
+      state = { used: {}, towns: {} }
+      incoming.each do |leg|
+        leg[:keys].each { |key| state[:used][key] = true }
+        leg[:towns].each { |town| state[:towns][town] = true }
+        found = outgoing.find { |other| !conflicts?(state, other) }
+        state[:used].clear
+        state[:towns].clear
+        return true if found
+      end
+      false
     end
 
     def leg_list(node)
@@ -306,7 +341,7 @@ module Engine
       found = @scans.map { |scan| scan[:found].values }
       lower = lower_bound(found)
       total = @singles.sum
-      @needed = @singles.map { |single| [lower - (total - single), 0].max }
+      @needed = @singles.map { |single| [lower - (total - single) - @combination_bonus, 0].max }
       unless final_thresholds?(@needed, thresholds, @singles, @factor)
         @factor += 1
         start_scans(:factor, factor_thresholds(@singles, LOWER_BOUND_FACTORS[@factor]))
@@ -384,7 +419,14 @@ module Engine
 
     def leg(paths, towns)
       @leg_count += 1
-      { id: @leg_count, paths: paths, towns: towns, keys: track_keys(paths), hexes: paths.map(&:hex).uniq }
+      {
+        id: @leg_count,
+        paths: paths,
+        towns: towns,
+        keys: track_keys(paths),
+        hexes: paths.map(&:hex).uniq,
+        tracks: paths.map(&:track).uniq,
+      }
     end
 
     def off_center_town?(town, edge)
@@ -410,7 +452,7 @@ module Engine
 
     def revenue(node, train)
       revenues = @revenues[train_key(train)] ||= {}
-      revenues[node] ||= node.route_revenue(@phase, train) + @game.route_stop_bonus_bound(@corporation, train, node)
+      revenues[node] ||= node.route_revenue(@phase, train) + @game.auto_router_stop_bonus_bound(@corporation, train, node)
     end
 
     def leg_value(leg, train)
@@ -429,7 +471,14 @@ module Engine
 
     def sorted_legs(legs, train)
       cache = @sorted_legs[train_key(train)] ||= {}
-      cache[legs.object_id.to_s] ||= legs.sort_by { |leg| -leg_value(leg, train) }
+      cache[legs.object_id.to_s] ||= runnable_legs(legs, train).sort_by { |leg| -leg_value(leg, train) }
+    end
+
+    def runnable_legs(legs, train)
+      skipped = @game.skip_route_track_type(train)
+      return legs unless skipped
+
+      legs.reject { |leg| leg[:tracks].include?(skipped) }
     end
 
     def reversed_tails(city)
@@ -444,7 +493,7 @@ module Engine
 
     def hexes_value(leg, train)
       sum = 0
-      leg[:hexes].each { |hex| sum += @game.route_hex_bonus_bound(@corporation, train, hex) }
+      leg[:hexes].each { |hex| sum += @game.auto_router_hex_bonus_bound(@corporation, train, hex) }
       sum
     end
 
@@ -467,10 +516,6 @@ module Engine
       best
     end
 
-    def tail_bound(tails, train)
-      best_towns(tails, train) + best_hexes(tails, train)
-    end
-
     def town_cap(train, cities)
       caps = @town_caps[train_key(train)] ||= {}
       return caps[cities] if caps.key?(cities)
@@ -480,9 +525,9 @@ module Engine
     end
 
     def town_slots(train, cities)
-      size = limit(train)[0]
+      size = limit(train)[:stops]
       slots = size == Float::INFINITY ? nil : size - cities
-      allowance = @game.route_town_allowance(train, cities)
+      allowance = @game.auto_router_town_allowance(train, cities)
       slots = allowance if allowance && (!slots || allowance < slots)
       slots && [slots, 0].max
     end
@@ -505,14 +550,14 @@ module Engine
     end
 
     def limit(train)
-      @limits[train_key(train)] ||= @game.route_family_limit(train)
+      @limits[train_key(train)] ||= @game.auto_router_family_limit(train)
     end
 
     def bound(train, value, first, last)
       bounds = @bounds[train_key(train)] ||= {}
       ends = bounds[first] ||= {}
-      multiplier, bonus = ends[last] ||= @game.route_revenue_bound(@corporation, train, first, last)
-      (value * multiplier) + bonus
+      revenue_bound = ends[last] ||= @game.auto_router_revenue_bound(@corporation, train, first, last)
+      (value * revenue_bound[:multiplier]) + revenue_bound[:bonus]
     end
 
     def add_families(train, seq, sum, extras)
@@ -524,16 +569,18 @@ module Engine
       last_bypass = seq.size > 1 && blocked?(last) ? 1 : 0
       first_bypass = blocked?(first) ? 1 : 0
       last_tail = !last_tails.empty? && !last.offboard? && @bypassed + last_bypass <= @bypasses
-      first_tail = seq.size > 1 && !first_tails.empty? && !first.offboard? && @bypassed + first_bypass <= @bypasses
+      first_tail = !first_tails.empty? && !first.offboard? && @bypassed + first_bypass <= @bypasses
       add_family(train, seq, family_value(train, seq, sum, extras, [last_tails]), nil, last) if last_tail
-      add_family(train, seq, family_value(train, seq, sum, extras, [first_tails]), first, nil) if first_tail
+      add_family(train, seq, family_value(train, seq, sum, extras, [first_tails]), first, nil) if first_tail && seq.size > 1
       return if !first_tail || !last_tail || @bypassed + first_bypass + last_bypass > @bypasses
 
       add_family(train, seq, family_value(train, seq, sum, extras, [first_tails, last_tails]), first, last)
     end
 
     def blocked?(node)
-      @blocked.fetch(node) { @blocked[node] = !@walk_corporation.nil? && @game.route_city_blocked?(node, @walk_corporation) }
+      @blocked.fetch(node) do
+        @blocked[node] = !@walk_corporation.nil? && @game.auto_router_city_blocked?(node, @walk_corporation)
+      end
     end
 
     def family_value(train, seq, sum, extras, tails)
@@ -590,7 +637,8 @@ module Engine
         remaining_hexes: remaining_hexes,
         threshold: threshold,
         best: best,
-        size: limit(train)[0],
+        size: limit(train)[:stops],
+        tail_pair: seq.size == 1,
         used: {},
         towns: {},
         paths: [],
@@ -614,10 +662,15 @@ module Engine
       return if below?(state, upper_bound(state, towns + state[:remaining_towns][part], hexes + state[:remaining_hexes][part]))
 
       if part == state[:parts].size
-        return if below?(state, upper_bound(state, paid_towns(state), hexes))
+        upper = upper_bound(state, paid_towns(state), hexes)
+        return if below?(state, upper)
 
         paths = state[:paths]
-        evaluate(state[:train], connection(paths), path_key(paths)) do |entry|
+        return unless (route_connection = connection(paths))
+
+        evaluate(state[:train], route_connection, path_key(paths)) do |entry|
+          raise BoundExceeded, "#{entry[:revenue]} exceeds bound #{upper}" if entry[:revenue] > upper
+
           state[:best] = entry[:revenue] if entry[:revenue] > state[:best]
           yield(entry)
         end
@@ -638,7 +691,9 @@ module Engine
           next
         end
         next if conflicts?(state, leg)
+        next if state[:tail_pair] && part == 1 && leg[:id] <= state[:first_leg]
 
+        state[:first_leg] = leg[:id] if part.zero?
         leg[:keys].each { |key| state[:used][key] = true }
         leg[:towns].each { |town| state[:towns][town] = true }
         added = leg[:paths].size
@@ -695,8 +750,6 @@ module Engine
       chain = []
       left = nil
       right = nil
-      last_left = nil
-      last_right = nil
       paths.each do |path|
         if path.path?
           chain << path
@@ -704,13 +757,8 @@ module Engine
           next if !a && !b
 
           if a && b
-            if a == last_left || b == last_right
-              left = b
-              right = a
-            else
-              left = a
-              right = b
-            end
+            left = a
+            right = b
           elsif !left
             left = a || b
             next
@@ -718,8 +766,6 @@ module Engine
             right = a || b
           end
           chains << { nodes: [left, right], paths: chain }
-          last_left = left
-          last_right = right
           left = nil
           right = nil
           chain = []
@@ -728,10 +774,28 @@ module Engine
           left = nil
           right = nil
           chains << path.chain
-          last_left, last_right = path.nodes
         end
       end
-      chains.map { |chain_data| { left: chain_data[:nodes][0], right: chain_data[:nodes][1], chain: chain_data } }
+      oriented_connection(chains)
+    end
+
+    def oriented_connection(chains)
+      result = []
+      index = 0
+      while index < chains.size
+        left, right = chains[index][:nodes]
+        if index.zero?
+          following = chains[1] && chains[1][:nodes]
+          left, right = right, left if following && following.include?(left) && !following.include?(right)
+        else
+          previous = result[-1][:right]
+          left, right = right, left if right == previous && left != previous
+          return if left != previous
+        end
+        result << { left: left, right: right, chain: chains[index] }
+        index += 1
+      end
+      result
     end
 
     def lower_bound(found)

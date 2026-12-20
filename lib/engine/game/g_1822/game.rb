@@ -1748,6 +1748,17 @@ module Engine
           self.class::TAX_HAVEN_MULTIPLE || @optional_rules&.include?(:tax_haven_multiple)
         end
 
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          return 0 unless corporation.type == :major
+
+          destination_token = corporation.tokens.find { |t| t.used && t.type == :destination }
+          destination_token&.city == stop ? stop.route_revenue(@phase, train) : 0
+        end
+
+        def auto_router_family_limit(train)
+          train_type(train) == :etrain ? nil : super
+        end
+
         def destination_bonus(routes)
           return nil if routes.empty?
 

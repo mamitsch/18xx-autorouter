@@ -570,14 +570,14 @@ module Engine
           raise GameError, 'Route has too many cities/offboards' if city_stops > route.train.distance
         end
 
-        def route_family_limit(train)
+        def auto_router_family_limit(train)
           return super unless express_train?(train)
 
-          [Float::INFINITY, train.distance]
+          { stops: Float::INFINITY, cities: train.distance }
         end
 
-        def route_revenue_bound(_corporation, train, _first_stop, _last_stop)
-          [revenue_multiplier(train), 0]
+        def auto_router_revenue_bound(_corporation, train, _first_stop, _last_stop)
+          { multiplier: revenue_multiplier(train), bonus: 0 }
         end
 
         def check_other(route)

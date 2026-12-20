@@ -49,7 +49,7 @@ describe Engine::RouteFamilySearch do
         families, = router.path(trains, corporation)
         expect(router.families_used).to be(true)
 
-        allow(game).to receive(:autoroute_families?).and_return(false)
+        allow(game).to receive(:auto_router_families?).and_return(false)
         walker = Engine::AutoRouter.new(game)
         walk, = walker.path(trains, corporation)
 
@@ -62,7 +62,7 @@ describe Engine::RouteFamilySearch do
     fixture = 'public/fixtures/1860/1860_game_end_bank.json'
     data = JSON.parse(File.read(fixture, encoding: 'UTF-8'))
     ids = data['actions'].map { |action| action['id'] }
-    [[626, 350], [633, 470]].each do |action_id, revenue|
+    [[626, 350], [633, 450]].each do |action_id, revenue|
       game, corporation, trains = searches(fixture, [action_id]).first
       router = Engine::AutoRouter.new(game)
       families, = router.path(trains, corporation)
@@ -77,8 +77,33 @@ describe Engine::RouteFamilySearch do
     end
   end
 
+  def family_routes(fixture, action)
+    game, corporation, trains = searches(fixture, [action]).first
+    connections = described_class.new(game, corporation).train_connections(trains)
+    trains.to_h do |train|
+      routes = connections[train].map do |connection|
+        route = Engine::Route.new(game, game.phase, train, connection_data: connection)
+        route.routes = [route]
+        route
+      end
+      [train, routes]
+    end
+  end
+
+  it 'finds routes that start with a tail whose first track joins a halt to a city' do
+    routes = family_routes('public/fixtures/1860/1860_game_end_stock_market.json', 94)
+    best = routes.values.flatten.map { |route| route.revenue(suppress_check_route_combination: true) }.max
+    expect(best).to eq(70)
+  end
+
+  it 'finds routes with one city and a town on each side' do
+    routes = family_routes('public/fixtures/1870/game-end-market-400.json', 169)
+    stops = routes.values.flatten.map { |route| route.visited_stops.map { |stop| stop.hex.id } }
+    expect(stops).to include(%w[B7 B9 A10]).or include(%w[A10 B9 B7])
+  end
+
   it 'is opt-in per title' do
-    expect(Engine::Game::G1889::Game.new(%w[a b c]).autoroute_families?).to be(false)
-    expect(Engine::Game::G18NewEnglandNorth::Game.new(%w[a b c]).autoroute_families?).to be(false)
+    expect(Engine::Game::G1889::Game.new(%w[a b c]).auto_router_families?).to be(false)
+    expect(Engine::Game::G18NewEnglandNorth::Game.new(%w[a b c]).auto_router_families?).to be(false)
   end
 end

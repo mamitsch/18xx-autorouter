@@ -351,6 +351,13 @@ module Engine
         VALID_ABILITIES_OPEN = %i[blocks_hexes choose_ability reservation].freeze
         VALID_ABILITIES_CLOSED = %i[hex_bonus reservation tile_lay token].freeze
 
+        ESTUARY_BONUSES = {
+          'I4' => { revenue: 40, description: 'FT' }.freeze,
+          'C22' => { revenue: 30, description: 'S' }.freeze,
+        }.freeze
+
+        AUTOROUTE_FAMILIES = true
+
         def abilities(entity, type = nil, time: nil, on_phase: nil, passive_ok: nil, strict_time: nil)
           return if entity&.player?
 
@@ -871,13 +878,52 @@ module Engine
         end
 
         def estuary_bonuses(route)
-          route.ordered_paths.map do |path|
-            if path.hex.coordinates == 'I4' && path.track == :dual
-              { revenue: 40, description: 'FT' }
-            elsif path.hex.coordinates == 'C22' && path.track == :dual
-              { revenue: 30, description: 'S' }
+          route.ordered_paths.filter_map do |path|
+            ESTUARY_BONUSES[path.hex.coordinates] if path.track == :dual
+          end
+        end
+
+        def auto_router_revenue_bound(_corporation, train, first_stop, last_stop)
+          { multiplier: 1, bonus: express_train?(train) ? hex_crow_distance(first_stop.hex, last_stop.hex) * 10 : 0 }
+        end
+
+        def auto_router_town_allowance(train, _cities)
+          express_train?(train) ? 0 : nil
+        end
+
+        def auto_router_stop_bonus_bound(corporation, _train, stop)
+          @companies.sum do |company|
+            next 0 if company.owner != corporation.owner || company.value.positive?
+
+            company.abilities.sum do |ability|
+              ability.type == :hex_bonus && ability.hexes.include?(stop.hex.name) ? ability.amount : 0
             end
-          end.compact
+          end
+        end
+
+        def auto_router_hex_bonus_bound(_corporation, train, hex)
+          compass_hex_bonus_bound(train, hex) + estuary_hex_bonus_bound(hex)
+        end
+
+        def compass_hex_bonus_bound(train, hex)
+          points = @scenario['compass-hexes'].select { |_compass, compass_hexes| compass_hexes.include?(hex.coordinates) }.keys
+          bonus = 0
+          bonus += ns_bonus_offboard.route_revenue(@phase, train) if points.include?('N') || points.include?('S')
+          bonus += ew_bonus_offboard.route_revenue(@phase, train) if points.include?('E') || points.include?('W')
+          (bonus.to_f / 2).ceil
+        end
+
+        def estuary_hex_bonus_bound(hex)
+          return 0 unless (bonus = ESTUARY_BONUSES[hex.coordinates])
+
+          bonus[:revenue] * hex.tile.paths.count { |path| path.track == :dual }
+        end
+
+        def auto_router_combination_bonus_bound(_corporation, trains)
+          compass_bonus = trains.map do |train|
+            ns_bonus_offboard.route_revenue(@phase, train) + ew_bonus_offboard.route_revenue(@phase, train)
+          end.max || 0
+          (trains.size.to_f / 2).floor * compass_bonus
         end
 
         def distance_bonus(route, _stops)

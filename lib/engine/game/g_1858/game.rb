@@ -20,6 +20,8 @@ module Engine
         include G1858::Trains
         include StubsAreRestricted
 
+        AUTOROUTE_FAMILIES = true
+
         attr_accessor :private_closure_round
         attr_reader :graph_broad, :graph_metre
 
@@ -346,6 +348,17 @@ module Engine
           train.distance.is_a?(Integer)
         end
 
+        def auto_router_family_limit(train)
+          return nil if train.owner.minor?
+          return { stops: Float::INFINITY, cities: train.distance + 1 } if hex_train?(train)
+
+          super
+        end
+
+        def auto_router_town_allowance(train, _cities)
+          express_train?(train) ? 0 : nil
+        end
+
         def metre_gauge_train?(train)
           train.track_type == :narrow
         end
@@ -393,9 +406,15 @@ module Engine
         end
 
         def routes_revenue(routes)
-          super + @round.current_operator
-                        .companies.select { |c| private_railway?(c) }
-                        .sum(&:revenue)
+          super + private_railway_revenue(@round.current_operator)
+        end
+
+        def private_railway_revenue(operator)
+          operator.companies.select { |c| private_railway?(c) }.sum(&:revenue)
+        end
+
+        def auto_router_combination_bonus_bound(corporation, _trains)
+          private_railway_revenue(corporation)
         end
 
         def revenue_for(route, stops)

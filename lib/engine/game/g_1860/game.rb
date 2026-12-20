@@ -894,11 +894,11 @@ module Engine
           end
         end
 
-        def route_blocked_city_bypasses
+        def auto_router_blocked_city_bypasses
           1
         end
 
-        def route_town_allowance(train, cities)
+        def auto_router_town_allowance(train, cities)
           allowance = train.distance[0]['pay'] - cities
           allowance += train.distance[-1]['pay'] if !@nationalization && !loaner_new_rules_train?(train)
           allowance
@@ -908,14 +908,14 @@ module Engine
           train.owner == @depot && !option_original_insolvency?
         end
 
-        def route_city_blocked?(city, corporation)
+        def auto_router_city_blocked?(city, corporation)
           custom_blocks?(city, corporation)
         end
 
-        def route_revenue_bound(_corporation, train, _first_stop, _last_stop)
-          return [1, 0] unless train.owner == @depot
+        def auto_router_revenue_bound(_corporation, train, _first_stop, _last_stop)
+          return { multiplier: 1, bonus: 0 } unless train.owner == @depot
 
-          [1, 40 + (20 * (train.distance[0]['pay'] + train.distance[-1]['pay']))]
+          { multiplier: 1, bonus: 40 + (20 * (train.distance[0]['pay'] + train.distance[-1]['pay'])) }
         end
 
         def custom_blocks?(node, corporation)

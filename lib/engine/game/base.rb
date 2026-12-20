@@ -1674,37 +1674,41 @@ module Engine
         { city: nil, town: nil }
       end
 
-      def autoroute_families?
+      def auto_router_families?
         self.class.const_defined?(:AUTOROUTE_FAMILIES, false) && self.class::AUTOROUTE_FAMILIES
       end
 
-      def route_revenue_bound(_corporation, _train, _first_stop, _last_stop)
-        [1, 0]
+      def auto_router_revenue_bound(_corporation, _train, _first_stop, _last_stop)
+        { multiplier: 1, bonus: 0 }
       end
 
-      def route_stop_bonus_bound(_corporation, _train, _stop)
+      def auto_router_stop_bonus_bound(_corporation, _train, _stop)
         0
       end
 
-      def route_hex_bonus_bound(_corporation, _train, _hex)
+      def auto_router_hex_bonus_bound(_corporation, _train, _hex)
         0
       end
 
-      def route_blocked_city_bypasses
+      def auto_router_combination_bonus_bound(_corporation, _trains)
         0
       end
 
-      def route_city_blocked?(city, corporation)
+      def auto_router_blocked_city_bypasses
+        0
+      end
+
+      def auto_router_city_blocked?(city, corporation)
         city.blocks?(corporation)
       end
 
-      def route_town_allowance(_train, _cities)
+      def auto_router_town_allowance(_train, _cities)
         nil
       end
 
-      def route_family_limit(train)
+      def auto_router_family_limit(train)
         distance = train.distance
-        return [distance, distance] if distance.is_a?(Numeric)
+        return { stops: distance, cities: distance } if distance.is_a?(Numeric)
 
         cities = nil
         towns = false
@@ -1714,7 +1718,7 @@ module Engine
         end
         return nil unless cities
 
-        [towns ? Float::INFINITY : cities, cities]
+        { stops: towns ? Float::INFINITY : cities, cities: cities }
       end
 
       def auto_router_connection_cost(_connection_data, _corporation)
