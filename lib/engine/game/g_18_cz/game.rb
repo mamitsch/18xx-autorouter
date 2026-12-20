@@ -15,6 +15,8 @@ module Engine
         include Map
         include Entities
 
+        AUTOROUTE_FAMILIES = true
+
         CURRENCY_FORMAT_STR = '%s K'
 
         BANK_CASH = :unlimited
@@ -633,6 +635,12 @@ module Engine
             return revenue
           end
           stops.sum { |stop| stop.route_revenue(route.phase, route.train) }
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          bonus = super
+          bonus += 50 if corporation.type == :large && stop.tile.label.to_s == corporation.id
+          bonus
         end
 
         def revenue_str(route)
