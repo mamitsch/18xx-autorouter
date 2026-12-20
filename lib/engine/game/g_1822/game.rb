@@ -14,6 +14,8 @@ module Engine
         include G1822::Entities
         include G1822::Map
 
+        AUTOROUTE_FAMILIES = true
+
         PRIVATE_RED = '#FF7276'
         PRIVATE_GREEN = '#90EE90'
         PRIVATE_BLUE = '#89CFF0'
@@ -1746,6 +1748,17 @@ module Engine
 
         def company_tax_haven_can_own_multiple?
           self.class::TAX_HAVEN_MULTIPLE || @optional_rules&.include?(:tax_haven_multiple)
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          return 0 unless corporation.type == :major
+
+          destination_token = corporation.tokens.find { |t| t.used && t.type == :destination }
+          destination_token&.city == stop ? stop.route_revenue(@phase, train) : 0
+        end
+
+        def auto_router_family_limit(train)
+          train_type(train) == :etrain ? nil : super
         end
 
         def destination_bonus(routes)
