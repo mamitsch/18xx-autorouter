@@ -17,6 +17,8 @@ module Engine
         include Map
         include CompanyPriceUpToFace
 
+        AUTOROUTE_FAMILIES = true
+
         attr_accessor :second_tokens_in_green
 
         CURRENCY_FORMAT_STR = '$%s'
@@ -439,11 +441,7 @@ module Engine
         def revenue_for(route, stops)
           revenue = super
 
-          [
-            [boomtown, 20],
-            [meat_packing, 30],
-            [steamboat, 20, 'port'],
-          ].each do |company, bonus_revenue, icon|
+          assigned_stop_bonuses.each do |company, bonus_revenue, icon|
             id = company&.id
             if id && route.corporation.assigned?(id) && (assigned_stop = stops.find { |s| s.hex.assigned?(id) })
               revenue += bonus_revenue * (icon ? assigned_stop.hex.tile.icons.count { |i| i.name == icon } : 1)
@@ -458,6 +456,26 @@ module Engine
           end
 
           revenue
+        end
+
+        def assigned_stop_bonuses
+          [
+            [boomtown, 20],
+            [meat_packing, 30],
+            [steamboat, 20, 'port'],
+          ]
+        end
+
+        def auto_router_stop_bonus_bound(corporation, _train, stop)
+          bonus = stop.tile.icons.sum { |icon| icon.name.to_i }
+          bonus += 10 if corporation.companies.include?(mail_contract)
+          assigned_stop_bonuses.each do |company, bonus_revenue, icon|
+            id = company&.id
+            next if !id || !corporation.assigned?(id) || !stop.hex.assigned?(id)
+
+            bonus += bonus_revenue * (icon ? stop.hex.tile.icons.count { |i| i.name == icon } : 1)
+          end
+          bonus
         end
 
         def east_west_bonus(stops)
