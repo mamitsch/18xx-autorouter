@@ -13,6 +13,8 @@ module Engine
         include G1894::Map
         include G1894::Entities
 
+        AUTOROUTE_FAMILIES = true
+
         attr_accessor :skip_track_and_token
 
         CURRENCY_FORMAT_STR = '%s F'
@@ -593,6 +595,17 @@ module Engine
           raise GameError, 'Train visits Paris more than once' if route.hexes.count { |h| h.id == PARIS_HEX } > 1
 
           super
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          bonus = super
+          bonus += max_current_revenue if [LUXEMBOURG_HEX, LONDON_HEX].include?(stop.hex.id)
+          bonus += 50 if stop.hex.id == NETHERLANDS_HEX || NON_NETHERLANDS_OFFBOARDS.include?(stop.hex.id)
+          bonus
+        end
+
+        def max_current_revenue
+          @hexes.flat_map { |hex| hex.tile.stops }.map { |stop| get_current_revenue(stop.revenue) }.max || 0
         end
 
         def revenue_for(route, stops)
