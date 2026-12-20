@@ -24,6 +24,8 @@ module Engine
         include G18GA::Entities
         include G18GA::Phases
 
+        AUTOROUTE_FAMILIES = true
+
         include CitiesPlusTownsRouteDistanceStr
 
         CURRENCY_FORMAT_STR = '$%s'
