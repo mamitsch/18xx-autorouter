@@ -14,6 +14,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         attr_reader :new_zealand_city
 
         CURRENCY_FORMAT_STR = '$%s'
