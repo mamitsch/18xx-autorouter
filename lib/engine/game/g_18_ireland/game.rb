@@ -12,6 +12,8 @@ module Engine
         include G18Ireland::Entities
         include G18Ireland::Map
 
+        AUTOROUTE_FAMILIES = true
+
         CAPITALIZATION = :incremental
         HOME_TOKEN_TIMING = :par
         SELL_BUY_ORDER = :sell_buy
@@ -268,7 +270,7 @@ module Engine
               # Tiles only ever contain one city
               other_city = other_hex.tile.cities.first
               revenue = other_city.route_revenue(route.phase, route.train)
-              revenue += narrow_gauge_revenue(route, [other_city])
+              revenue += narrow_gauge_revenue(route.phase, route.train, [other_city])
               revenues[other_hex] = revenue
             end
             shannon_options << revenues[other_hex]
@@ -286,7 +288,7 @@ module Engine
           destination_bonus.sort_by { |v| v[:revenue] }.reverse&.first
         end
 
-        def narrow_gauge_revenue(route, stops)
+        def narrow_gauge_revenue(phase, train, stops)
           stops.sum do |stop|
             bonus = 0
             nodes = { stop => true }
@@ -299,7 +301,7 @@ module Engine
                 # only counts if all paths connected to this node is narrow gauge
                 nodes[p_node] = true
                 if p_node.paths.all? { |p| p.track == :narrow }
-                  bonus += p_node.route_revenue(route.phase, route.train)
+                  bonus += p_node.route_revenue(phase, train)
                 else
                   # if not entirely on narrow gauge, abort path walking!
                   abort = :abort
@@ -311,13 +313,34 @@ module Engine
           end
         end
 
+        def auto_router_family_limit(train)
+          { stops: Float::INFINITY, cities: train.distance + 1 }
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          bonus = super + narrow_gauge_revenue(@phase, train, [stop])
+          bonus += 20 if corporation.assigned?(tasps_company&.id) && stop.hex.assigned?(tasps_company&.id)
+          bonus += 10 if corporation.assigned?(cdspc_company&.id) && stop.hex.assigned?(cdspc_company&.id)
+          bonus + shannon_stop_bonus(corporation, train, stop)
+        end
+
+        def shannon_stop_bonus(corporation, train, stop)
+          return 0 if !stop.city? || corporation.companies.none? { |c| c.id == self.class::SHANNON_COMPANY }
+
+          shannon_hexes = self.class::SHANNON_HEXES.map { |hex| hex_by_id(hex) }
+          return 0 unless shannon_hexes.include?(stop.hex)
+
+          other_city = (shannon_hexes - [stop.hex]).first.tile.cities.first
+          other_city.route_revenue(@phase, train) + narrow_gauge_revenue(@phase, train, [other_city])
+        end
+
         def revenue_for(route, stops)
           raise GameError, 'Routes must use only broad gauge' unless route.paths.all? { |p| p.track == :broad }
 
           revenue = super
           # Bonus for connected narrow gauges directly connected
           # via narrow gauge without being connected to broad gauge.
-          revenue += narrow_gauge_revenue(route, stops)
+          revenue += narrow_gauge_revenue(route.phase, route.train, stops)
 
           shannon_revenue = shannon_revenue(route.routes)
 
@@ -353,7 +376,7 @@ module Engine
         def revenue_str(route)
           str = super
 
-          ng_revenue = narrow_gauge_revenue(route, route.stops)
+          ng_revenue = narrow_gauge_revenue(route.phase, route.train, route.stops)
           str += " (Narrow: #{format_currency(ng_revenue)})" if ng_revenue.positive?
 
           shannon_revenue = shannon_revenue(route.routes)
