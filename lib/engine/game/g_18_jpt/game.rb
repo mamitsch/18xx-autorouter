@@ -13,6 +13,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         TRACK_RESTRICTION = :permissive
         SELL_BUY_ORDER = :sell_buy_sell
         TILE_RESERVATION_BLOCKS_OTHERS = :always
@@ -220,6 +222,14 @@ module Engine
           end
 
           revenue
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          bonus = super
+          return bonus if corporation.destination_coordinates
+          return bonus unless (ability = abilities(corporation, :hex_bonus))
+
+          ability.hexes.include?(stop.hex.name) ? bonus + stop.route_revenue(@phase, train) : bonus
         end
 
         def revenue_str(route)
