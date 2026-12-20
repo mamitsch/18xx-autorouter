@@ -13,6 +13,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         CURRENCY_FORMAT_STR = '$%s'
 
         BANK_CASH = 8000
@@ -416,6 +418,22 @@ module Engine
           revenue += 20 * (train_size - 1) if cmd_stop
 
           revenue
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          bonus = super
+          type = train_type(train)
+          revenue = stop.route_revenue(@phase, train)
+          bonus += type == :doubler ? 20 : 10 if corporation.assigned?(steamboat.id) && stop.hex.assigned?(steamboat.id)
+          bonus += revenue if type == :doubler && stop.city? && stop.groups.empty?
+          if stop.groups.include?('OFFBOARD')
+            tokened = stop.tokened_by?(corporation)
+            bonus += (tokened ? 3 : 1) * revenue if type == :doubler
+            bonus += revenue if type != :doubler && tokened
+          end
+          bonus += freight_port_bonus(stop, train) if stop.groups.include?('PORT') && %i[freight doubler].include?(type)
+          bonus += 20 * (train.name[0].to_i - 1) if stop.groups.include?('CMD')
+          bonus
         end
 
         def freight_port_bonus(port_stop, train)
