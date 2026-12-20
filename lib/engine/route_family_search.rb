@@ -90,6 +90,10 @@ module Engine
 
     attr_reader :result
 
+    def combining?
+      @stage == :factor || @stage == :final
+    end
+
     def partial_result
       result = {}
       @trains.each_with_index do |train, index|
@@ -125,11 +129,9 @@ module Engine
       city = @cities[@leg_index]
       @leg_index += 1
       collect_city_legs(city)
-      return if @bypasses.zero?
-
-      @legs[city].each_key { |node| add_bypassed_node(node) }
-      @tails[city].each { |tail| tail[:towns].each { |town| add_bypassed_node(town) } }
-      @legs[city].each_value { |legs| legs.each { |leg| leg[:towns].each { |town| add_bypassed_node(town) } } }
+      @legs[city].each_key { |node| add_known_node(node) }
+      @tails[city].each { |tail| tail[:towns].each { |town| add_known_node(town) } }
+      @legs[city].each_value { |legs| legs.each { |leg| leg[:towns].each { |town| add_known_node(town) } } }
     end
 
     def step_families
@@ -388,7 +390,7 @@ module Engine
       true
     end
 
-    def add_bypassed_node(node)
+    def add_known_node(node)
       return if @known[node]
 
       @known[node] = true

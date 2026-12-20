@@ -929,6 +929,50 @@ module Engine
           revenue
         end
 
+        def auto_router_family_limit(train)
+          return if train_upgrade?(train, '/')
+
+          super
+        end
+
+        def auto_router_hex_bonus_bound(_corporation, _train, hex)
+          tile = hex.tile
+          return 0 if tile.color == :white
+
+          resources = tile_resources(tile)
+          bonus = 0
+          bonus += 10 if resources.include?(:coal)
+          bonus += ORE20_TILES.include?(tile.name) ? 20 : 10 if resources.include?(:ore)
+          bonus += phase_5_or_later? ? 20 : 10 if resources.include?(:oil)
+          bonus
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          hex = stop.hex
+          bonus = 0
+          bonus += 20 if train_upgrade?(train, 'P') && !RURAL_TILES.include?(stop.tile.name)
+          bonus += hex.tile.icons.sum { |icon| plus_ten_icon_bonus(icon.name) }
+          bonus += 10 if company_by_id('P8').owner == corporation && @p8_hexes.include?(hex)
+          bonus += gnr_stop_bonus if owns_gnr?(corporation) && GNR_FULL_BONUS_HEXES.include?(hex.id)
+          bonus
+        end
+
+        def gnr_stop_bonus
+          (GNR_FULL_BONUS.to_f / GNR_FULL_BONUS_HEXES.size).ceil
+        end
+
+        def plus_ten_icon_bonus(name)
+          return 10 if name == 'plus_ten'
+          return 0 unless name == 'plus_ten_twenty'
+
+          phase_5_or_later? ? 20 : 10
+        end
+
+        def train_upgrade?(train, id)
+          upgrades = @round.train_upgrade_assignments[train] if @round.respond_to?(:train_upgrade_assignments)
+          !upgrades.nil? && upgrades.any? { |upgrade| upgrade[:id] == id }
+        end
+
         def gnr_route?(route, stops)
           return false if !owns_gnr?(route.train.owner) || gnr_revenue(stops).zero?
 

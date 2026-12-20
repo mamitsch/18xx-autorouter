@@ -39,6 +39,23 @@ describe Engine::AutoRouter do
     end
   end
 
+  describe '#path when the family search takes too long' do
+    let(:game) { Engine::Game.load(JSON.parse(File.read('public/fixtures/1889/962.json')), at_action: 374) }
+    let(:corporation) { game.round.active_step.current_entity }
+    let(:trains) { game.route_trains(corporation).sort_by(&:price) }
+
+    it 'gives the rest of its time to the path walk' do
+      router = described_class.new(game)
+      allow(router).to receive(:path_walk_seconds).and_return(6)
+
+      train_routes, timed_out = router.path(trains, corporation, path_timeout: 10)
+
+      expect(router.families_used).to be(false)
+      expect(timed_out).to be(false)
+      trains.each { |train| expect(train_routes[train]).not_to be_empty }
+    end
+  end
+
   describe '#compute while the path walk runs' do
     let(:game) { Engine::Game.load(JSON.parse(File.read('public/fixtures/1889/962.json')), at_action: 374) }
     let(:corporation) { game.round.active_step.current_entity }

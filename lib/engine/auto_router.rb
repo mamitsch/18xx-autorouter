@@ -11,6 +11,7 @@ module Engine
     FRAME_SLICE_SECONDS = 0.03
     PREVIEW_SECONDS = 2
     RESCUED = (defined?(JS::Error) ? [StandardError, JS::Error] : [StandardError]).freeze
+    FAMILY_SEARCH_SHARE = 0.5
 
     attr_accessor :running
     attr_reader :families_used
@@ -244,12 +245,13 @@ module Engine
       if path_timed_out?
         @family_timed_out = true
         queue_family_connections(@family_search.partial_result)
+      elsif !@family_search.combining? && path_walk_seconds > @path_timeout * FAMILY_SEARCH_SHARE
+        fall_back_to_path_walk
       elsif @family_search.step!
         queue_family_connections(@family_search.result)
       end
     rescue *RESCUED => e
       family_search_failed(e)
-      @node_index = 0
     end
 
     def queue_family_connections(connections)
@@ -275,8 +277,13 @@ module Engine
     def family_search_failed(error)
       LOGGER.error("route family search failed for #{@corporation&.name} in #{@game.class.title}: "\
                    "#{error.class}: #{error.message}")
+      fall_back_to_path_walk
+    end
+
+    def fall_back_to_path_walk
       @family_search = nil
       @families_used = false
+      @node_index = 0
       clear_family_routes
     end
 

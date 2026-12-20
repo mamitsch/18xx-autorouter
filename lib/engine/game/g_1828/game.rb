@@ -673,6 +673,12 @@ module Engine
           super
         end
 
+        def auto_router_family_limit(train)
+          return if train.owner&.id == 'C&P'
+
+          super
+        end
+
         def check_route_token(route, token)
           return true if route.corporation.id == 'C&P'
 

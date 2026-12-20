@@ -17,6 +17,8 @@ module Engine
         include CitiesPlusTownsRouteDistanceStr
         include DoubleSidedTiles
 
+        AUTOROUTE_FAMILIES = true
+
         attr_reader :can_acquire_minors
 
         attr_accessor :combined_trains, :luxury_carriages
