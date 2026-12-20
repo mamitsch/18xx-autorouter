@@ -14,6 +14,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         CURRENCY_FORMAT_STR = '%s SFR'
 
         BANK_CASH = 12_000
@@ -887,6 +889,10 @@ module Engine
           str += ' + EW' if east_west_bonus?(route.stops)
           str += ' + NS' if north_south_bonus?(route.stops)
           str
+        end
+
+        def auto_router_stop_bonus_bound(corporation, train, stop)
+          super + 10 + (2 * hex_bonus_revenue(stop.hex))
         end
 
         def hex_bonus_revenue(hex)
