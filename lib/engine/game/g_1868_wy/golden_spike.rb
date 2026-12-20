@@ -197,6 +197,20 @@ module Engine
         # be computed together, before laying the new tile, so calculate the
         # bonus the new tile would give here rather than actually laying and
         # using the new tile
+        def spike_bonus_bound
+          east = east_spike_revenue_bound
+          SPIKE.keys.reject { |spike| spike_complete?(spike) }.map do |spike|
+            SPIKE[spike][:end_hex_meta].values.map do |meta|
+              [meta[:bonus], meta[:added_revenue].max + meta[:west] + east].max
+            end.max
+          end.max || 0
+        end
+
+        def east_spike_revenue_bound
+          @hexes.flat_map { |hex| hex.tile.stops }.select { |stop| stop.groups.include?('E') }
+            .map { |stop| stop.tile.icons.sum { |icon| icon.name.to_i } }.max || 0
+        end
+
         def spike_new_end_tile_bonus(spike, route, stops)
           return { revenue: 0 } if spike_complete?(spike)
 

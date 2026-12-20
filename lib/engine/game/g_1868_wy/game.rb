@@ -40,6 +40,8 @@ module Engine
   module Game
     module G1868WY
       class Game < Game::Base
+        AUTOROUTE_FAMILIES = true
+
         # Engine::Game::G1868WY includes
         include_meta(G1868WY::Meta)
         include Entities
@@ -1409,6 +1411,32 @@ module Engine
           str += fort_bonuses(route)[:description]
           str += teapot_dome_bonuses(route, route.stops)[:description]
           str
+        end
+
+        def auto_router_revenue_bound(_corporation, _train, _first_stop, _last_stop)
+          { multiplier: 1, bonus: spike_bonus_bound }
+        end
+
+        def auto_router_stop_bonus_bound(corporation, _train, stop)
+          bonus = 0
+          bonus += 10 if YELLOWSTONE_HEXES.include?(stop.hex.id) && corporation.companies.include?(wylie)
+          bonus += east_west_stop_revenue(stop) if east_west_stop?(stop)
+          bonus += teapot_dome_hex_bonus[stop.hex] || 0 if teapot_dome_railroad?(corporation) && boomcity?(stop.tile)
+          bonus
+        end
+
+        def auto_router_hex_bonus_bound(corporation, _train, hex)
+          return 0 unless @forts[hex.id]
+
+          corporation == trabing_bros.owner ? 20 : 10
+        end
+
+        def east_west_stop?(stop)
+          %w[E W].any? { |group| stop.groups.include?(group) && stop.tile.label&.to_s == group }
+        end
+
+        def east_west_stop_revenue(stop)
+          stop.tile.icons.sum { |icon| icon.name.to_i }
         end
 
         def east_west_bonus(stops)
