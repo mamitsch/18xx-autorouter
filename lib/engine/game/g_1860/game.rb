@@ -18,6 +18,8 @@ module Engine
 
         attr_reader :nationalization, :sr_after_southern, :distance_graph
 
+        AUTOROUTE_FAMILIES = true
+
         CURRENCY_FORMAT_STR = '£%s'
 
         BANK_CASH = 10_000
@@ -892,6 +894,30 @@ module Engine
           end
         end
 
+        def auto_router_blocked_city_bypasses
+          1
+        end
+
+        def auto_router_town_allowance(train, cities)
+          allowance = train.distance[0]['pay'] - cities
+          allowance += train.distance[-1]['pay'] if !@nationalization && !loaner_new_rules_train?(train)
+          allowance
+        end
+
+        def loaner_new_rules_train?(train)
+          train.owner == @depot && !option_original_insolvency?
+        end
+
+        def auto_router_city_blocked?(city, corporation)
+          custom_blocks?(city, corporation)
+        end
+
+        def auto_router_revenue_bound(_corporation, train, _first_stop, _last_stop)
+          return { multiplier: 1, bonus: 0 } unless train.owner == @depot
+
+          { multiplier: 1, bonus: 40 + (20 * (train.distance[0]['pay'] + train.distance[-1]['pay'])) }
+        end
+
         def custom_blocks?(node, corporation)
           return false unless node.city?
           return false unless corporation
@@ -969,8 +995,10 @@ module Engine
 
           # no need to check whether cities are tokened out because of the above
           super(route, nil)
+        end
 
-          return if !blocked || route.routes.none? { |r| r != route && tokened_out?(r) }
+        def check_one_bypass(routes)
+          return if routes.count { |route| tokened_out?(route) } <= 1
 
           raise GameError, 'Only one train can bypass a tokened-out city'
         end
@@ -1011,6 +1039,7 @@ module Engine
         def check_route_combination(routes)
           check_home_token(current_entity, routes) unless routes.empty?
           check_intersection(routes) unless routes.empty?
+          check_one_bypass(routes)
         end
 
         # must stop at all towns on route or must maximize revenue
@@ -1031,7 +1060,7 @@ module Engine
         end
 
         def loaner_new_rules?(route)
-          loaner?(route) && !option_original_insolvency?
+          loaner_new_rules_train?(route.train)
         end
 
         def loaner_orig_rules?(route)
