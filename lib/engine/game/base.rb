@@ -1700,10 +1700,6 @@ module Engine
         0
       end
 
-      def check_connected_uses_other_routes?
-        false
-      end
-
       def route_town_allowance(_train, _cities)
         nil
       end

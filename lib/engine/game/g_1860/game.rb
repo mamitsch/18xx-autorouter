@@ -898,10 +898,6 @@ module Engine
           1
         end
 
-        def check_connected_uses_other_routes?
-          true
-        end
-
         def route_town_allowance(train, cities)
           allowance = train.distance[0]['pay'] - cities
           allowance += train.distance[-1]['pay'] if !@nationalization && !loaner_new_rules_train?(train)
@@ -999,8 +995,10 @@ module Engine
 
           # no need to check whether cities are tokened out because of the above
           super(route, nil)
+        end
 
-          return if !blocked || route.routes.none? { |r| r != route && tokened_out?(r) }
+        def check_one_bypass(routes)
+          return if routes.count { |route| tokened_out?(route) } <= 1
 
           raise GameError, 'Only one train can bypass a tokened-out city'
         end
@@ -1041,6 +1039,7 @@ module Engine
         def check_route_combination(routes)
           check_home_token(current_entity, routes) unless routes.empty?
           check_intersection(routes) unless routes.empty?
+          check_one_bypass(routes)
         end
 
         # must stop at all towns on route or must maximize revenue
