@@ -9,9 +9,11 @@ module Engine
   class AutoRouter
     TIMEOUT_CHECK_INTERVAL = 256
     FRAME_SLICE_SECONDS = 0.03
+    PREVIEW_SECONDS = 2
     RESCUED = (defined?(JS::Error) ? [StandardError, JS::Error] : [StandardError]).freeze
 
     attr_accessor :running
+    attr_reader :families_used
 
     def initialize(game, flash = nil)
       @game = game
@@ -197,6 +199,8 @@ module Engine
       @path_walk_timed_out = false
       @walk_count = 0
       @path_walk_seconds = 0
+      @last_preview_seconds = 0
+      @preview_revenue = 0
 
       @skip_paths = if @train_autoroute_group.nil?
                       @static.flat_map(&:paths).reject { |path| shared_track?(path) }.to_h { |path| [path, true] }
@@ -217,10 +221,74 @@ module Engine
       @train_routes = Hash.new { |h, k| h[k] = [] }    # map of train to route list
       @hexside_bits = Hash.new { |h, k| h[k] = 0 }     # map of hexside_id to bit number
       @next_hexside_bit = 0
+      @families_used = routes_from_families
+      @node_index = @nodes.size if @families_used
+    end
+
+    def routes_from_families
+      return false if !@game.autoroute_families? || !@static.empty? || @train_autoroute_group || @trains.empty?
+      return false if @trains.any? { |train| @game.route_family_limit(train).nil? }
+
+      @family_search = RouteFamilySearch.new(@game, @corporation)
+      @family_search.start(@trains)
+      @family_connections = nil
+      @family_timed_out = false
+      true
+    rescue *RESCUED => e
+      family_search_failed(e)
+    end
+
+    def step_family_search
+      return add_family_connection if @family_connections
+
+      if path_timed_out?
+        @family_timed_out = true
+        queue_family_connections(@family_search.partial_result)
+      elsif @family_search.step!
+        queue_family_connections(@family_search.result)
+      end
+    rescue *RESCUED => e
+      family_search_failed(e)
+      @node_index = 0
+    end
+
+    def queue_family_connections(connections)
+      @family_connections = []
+      @trains.each do |train|
+        (connections[train] || []).each { |connection| @family_connections << [train, connection] }
+      end
+      @family_connection_index = 0
+    end
+
+    def add_family_connection
+      if @family_connection_index >= @family_connections.size
+        @family_search = nil
+        @path_walk_timed_out = @family_timed_out
+        return
+      end
+
+      train, connection = @family_connections[@family_connection_index]
+      @family_connection_index += 1
+      add_connection_routes(connection, @hexside_bits, [train], @corporation, @train_routes)
+    end
+
+    def family_search_failed(error)
+      LOGGER.error("route family search failed for #{@corporation&.name} in #{@game.class.title}: "\
+                   "#{error.class}: #{error.message}")
+      @family_search = nil
+      @families_used = false
+      clear_family_routes
+    end
+
+    def clear_family_routes
+      @train_routes.clear
+      @hexside_bits.clear
+      @next_hexside_bit = 0
+      false
     end
 
     def path_search_finished?
-      @path_walk_timed_out || @node_index >= @nodes.size
+      @path_walk_timed_out || (!@family_search && @node_index >= @nodes.size)
     end
 
     def path_timed_out?
@@ -239,6 +307,8 @@ module Engine
     end
 
     def walk_next_node
+      return step_family_search if @family_search
+
       if path_timed_out?
         LOGGER.debug('Path timeout reached')
         @path_walk_timed_out = true
@@ -358,83 +428,86 @@ module Engine
         end
         connections[id] = connection
 
-        bitfield = bitfield_from_connection(connection, hexside_bits)
-        # count unique city and town stops
-        city_stops = 0
-        town_stops = 0
-        seen_stop_nodes = {}
-        connection_index = 0
-        while connection_index < connection.size
-          conn = connection[connection_index]
-          left = conn[:left]
-          right = conn[:right]
-          if left && !seen_stop_nodes[left]
-            seen_stop_nodes[left] = true
-            stop_index = 0
-            stops = left.stops
-            while stop_index < stops.size
-              if stops[stop_index].town?
-                town_stops += 1
-              else
-                city_stops += 1
-              end
-              stop_index += 1
-            end
-          end
-          if right && !seen_stop_nodes[right]
-            seen_stop_nodes[right] = true
-            stop_index = 0
-            stops = right.stops
-            while stop_index < stops.size
-              if stops[stop_index].town?
-                town_stops += 1
-              else
-                city_stops += 1
-              end
-              stop_index += 1
-            end
-          end
-          connection_index += 1
-        end
-        connection_cost = stop_limited?(trains) ? @game.auto_router_connection_cost(connection, corporation) : nil
-
-        # each train has opportunity to vote to abort a branch of this node's path-walk tree
-        path_abort = trains.dup
-
-        # build a test route for each train, use route.revenue to check for errors, keep the good ones
-        trains.each do |train|
-          if too_many_stops?(city_stops, town_stops, train, connection_cost || 0)
-            path_abort.delete(train)
-            next
-          end
-
-          route = Engine::Route.new(
-            @game,
-            @game.phase,
-            train,
-            # we have to clone to prevent multiple routes having the same connection array.
-            # If we don't clone, then later route.touch_node calls will affect all routes with
-            # the same connection array
-            connection_data: connection.clone,
-            bitfield: bitfield,
-            router_cost: connection_cost,
-          )
-          route.routes = [route]
-          # defer route combination checks until we have the full combination of routes to check
-          route.revenue(suppress_check_route_combination: true)
-          train_routes[train] << route
-        rescue RouteTooLong
-          # ignore for this train, and abort walking this path if ignored for all trains
-          path_abort.delete(train)
-        rescue ReusesCity
-          path_abort.clear
-        rescue NoToken, RouteTooShort, GameError # rubocop:disable Lint/SuppressedException
-        end
-
-        next :abort if path_abort.empty?
+        next :abort if add_connection_routes(connection, hexside_bits, trains, corporation, train_routes)
       end
 
       @walk_count = walk_count
+    end
+
+    def add_connection_routes(connection, hexside_bits, trains, corporation, train_routes)
+      bitfield = bitfield_from_connection(connection, hexside_bits)
+      # count unique city and town stops
+      city_stops = 0
+      town_stops = 0
+      seen_stop_nodes = {}
+      connection_index = 0
+      while connection_index < connection.size
+        conn = connection[connection_index]
+        left = conn[:left]
+        right = conn[:right]
+        if left && !seen_stop_nodes[left]
+          seen_stop_nodes[left] = true
+          stop_index = 0
+          stops = left.stops
+          while stop_index < stops.size
+            if stops[stop_index].town?
+              town_stops += 1
+            else
+              city_stops += 1
+            end
+            stop_index += 1
+          end
+        end
+        if right && !seen_stop_nodes[right]
+          seen_stop_nodes[right] = true
+          stop_index = 0
+          stops = right.stops
+          while stop_index < stops.size
+            if stops[stop_index].town?
+              town_stops += 1
+            else
+              city_stops += 1
+            end
+            stop_index += 1
+          end
+        end
+        connection_index += 1
+      end
+      connection_cost = stop_limited?(trains) ? @game.auto_router_connection_cost(connection, corporation) : nil
+
+      # each train has opportunity to vote to abort a branch of this node's path-walk tree
+      path_abort = trains.dup
+
+      # build a test route for each train, use route.revenue to check for errors, keep the good ones
+      trains.each do |train|
+        if too_many_stops?(city_stops, town_stops, train, connection_cost || 0)
+          path_abort.delete(train)
+          next
+        end
+
+        route = Engine::Route.new(
+          @game,
+          @game.phase,
+          train,
+          # we have to clone to prevent multiple routes having the same connection array.
+          # If we don't clone, then later route.touch_node calls will affect all routes with
+          # the same connection array
+          connection_data: connection.clone,
+          bitfield: bitfield,
+          router_cost: connection_cost,
+        )
+        route.routes = [route]
+        # defer route combination checks until we have the full combination of routes to check
+        route.revenue(suppress_check_route_combination: true)
+        train_routes[train] << route
+      rescue RouteTooLong
+        # ignore for this train, and abort walking this path if ignored for all trains
+        path_abort.delete(train)
+      rescue ReusesCity
+        path_abort.clear
+      rescue NoToken, RouteTooShort, GameError # rubocop:disable Lint/SuppressedException
+      end
+      path_abort.empty?
     end
 
     def finish_path_search
@@ -473,7 +546,10 @@ module Engine
 
       begin
         walk_path_slice { path_search_finished? || Time.now - @slice_start > FRAME_SLICE_SECONDS }
-        return next_frame { walk_path_between_frames(callback) } unless path_search_finished?
+        unless path_search_finished?
+          show_preview(callback) if preview_due?
+          return next_frame { walk_path_between_frames(callback) }
+        end
 
         train_routes, path_walk_timed_out = finish_path_search
       rescue *RESCUED => e
@@ -482,6 +558,82 @@ module Engine
 
       @flash&.call('Auto route path walk failed to complete (PATH TIMEOUT)') if path_walk_timed_out
       route(train_routes, callback)
+    end
+
+    def preview_due?
+      @static.empty? && @path_walk_seconds - @last_preview_seconds >= PREVIEW_SECONDS
+    end
+
+    def show_preview(callback)
+      @last_preview_seconds = @path_walk_seconds
+      routes = @family_search && !@family_connections ? family_preview_routes : preview_routes(@train_routes)
+      return if routes.empty?
+
+      revenue = real_revenue(routes)
+      return if revenue <= @preview_revenue
+
+      @preview_revenue = revenue
+      callback&.call(routes)
+    end
+
+    def family_preview_routes
+      train_routes = Hash.new { |h, k| h[k] = [] }
+      @family_search.best_connections.each do |train, connection|
+        add_connection_routes(connection, @hexside_bits, [train], @corporation, train_routes)
+      end
+      preview_routes(train_routes)
+    end
+
+    def preview_routes(train_routes)
+      chosen = []
+      group_bits = {}
+      train_index = @trains.size - 1
+      while train_index >= 0
+        train = @trains[train_index]
+        group = train_group(train, train_index)
+        bits = group_bits[group] || [0]
+        best = nil
+        routes = train_routes[train]
+        route_index = 0
+        while route_index < routes.size
+          route = routes[route_index]
+          best = route if (!best || route.revenue > best.revenue) && !bitfields_conflict?(route.bitfield, bits)
+          route_index += 1
+        end
+        if best
+          chosen << best.clone
+          group_bits[group] = merge_bitfields(bits, best.bitfield)
+        end
+        train_index -= 1
+      end
+      chosen
+    end
+
+    def train_group(train, train_index)
+      return 0 unless @train_autoroute_group
+      return train_index if @train_autoroute_group == :each_train_separate
+
+      @train_autoroute_group.index { |group| group.include?(train.name) }.to_i + 1
+    end
+
+    def bitfields_conflict?(left, right)
+      index = [left.size, right.size].min - 1
+      while index >= 0
+        return true if left[index].anybits?(right[index])
+
+        index -= 1
+      end
+      false
+    end
+
+    def merge_bitfields(left, right)
+      merged = []
+      index = 0
+      while index < left.size || index < right.size
+        merged << ((left[index] || 0) | (right[index] || 0))
+        index += 1
+      end
+      merged
     end
 
     def path_walk_failed(error, static_routes, callback)

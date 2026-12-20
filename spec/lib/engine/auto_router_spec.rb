@@ -38,4 +38,32 @@ describe Engine::AutoRouter do
       end
     end
   end
+
+  describe '#compute while the path walk runs' do
+    let(:game) { Engine::Game.load(JSON.parse(File.read('public/fixtures/1889/962.json')), at_action: 374) }
+    let(:corporation) { game.round.active_step.current_entity }
+    let(:router) { described_class.new(game) }
+    let(:previews) { [] }
+    let(:frames) { [] }
+
+    before do
+      stub_const('Engine::AutoRouter::PREVIEW_SECONDS', 0)
+      stub_const('Engine::AutoRouter::FRAME_SLICE_SECONDS', 0.000_001)
+      allow(router).to receive(:next_frame) { |&block| frames << block }
+      allow(router).to receive(:route)
+    end
+
+    it 'shows the best routes found so far, one per train and without overlap, each time they improve' do
+      router.compute(corporation, callback: ->(routes) { previews << routes })
+      frames.shift.call until frames.empty?
+
+      expect(previews).not_to be_empty
+      revenues = previews.map { |routes| game.routes_revenue(routes) }
+      expect(revenues).to eq(revenues.uniq.sort)
+      previews.last.combination(2).each do |a, b|
+        expect(a.paths & b.paths).to be_empty
+      end
+      expect(router).to have_received(:route)
+    end
+  end
 end

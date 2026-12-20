@@ -21,6 +21,7 @@ require_relative '../depot'
 require_relative '../game_error'
 require_relative '../option_error'
 require_relative '../graph'
+require_relative '../route_family_search'
 require_relative '../hex'
 require_relative '../minor'
 require_relative '../phase'
@@ -157,6 +158,8 @@ module Engine
       # routes of trains in another group. Any trains not listed here fall into
       # a default group.
       TRAIN_AUTOROUTE_GROUPS = nil
+
+      AUTOROUTE_FAMILIES = false
 
       CERT_LIMIT_TYPES = %i[multiple_buy unlimited no_cert_limit].freeze
       # Does the cert limit decrease when a player becomes bankrupt?
@@ -1669,6 +1672,49 @@ module Engine
       # :city and :town limits, using nil for an unlimited stop type.
       def max_route_stops(_train)
         { city: nil, town: nil }
+      end
+
+      def autoroute_families?
+        self.class.const_defined?(:AUTOROUTE_FAMILIES, false) && self.class::AUTOROUTE_FAMILIES
+      end
+
+      def route_revenue_bound(_corporation, _train, _first_stop, _last_stop)
+        [1, 0]
+      end
+
+      def route_stop_bonus_bound(_corporation, _train, _stop)
+        0
+      end
+
+      def route_hex_bonus_bound(_corporation, _train, _hex)
+        0
+      end
+
+      def route_blocked_city_bypasses
+        0
+      end
+
+      def route_city_blocked?(city, corporation)
+        city.blocks?(corporation)
+      end
+
+      def route_town_allowance(_train, _cities)
+        nil
+      end
+
+      def route_family_limit(train)
+        distance = train.distance
+        return [distance, distance] if distance.is_a?(Numeric)
+
+        cities = nil
+        towns = false
+        distance.each do |entry|
+          cities = (cities || 0) + entry['visit'] if entry['nodes'].include?('city')
+          towns = true if entry['nodes'].include?('town')
+        end
+        return nil unless cities
+
+        [towns ? Float::INFINITY : cities, cities]
       end
 
       def auto_router_connection_cost(_connection_data, _corporation)
