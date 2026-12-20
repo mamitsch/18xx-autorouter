@@ -15,6 +15,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         attr_reader :units, :node_distance_graph, :city_distance_graph
 
         SMALL_MARKET = [
