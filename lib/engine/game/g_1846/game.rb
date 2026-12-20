@@ -438,6 +438,35 @@ module Engine
           end
         end
 
+        def route_revenue_bound(corporation, train, first_stop, last_stop)
+          bonus = 0
+          [[boomtown, 20], [meat_packing, 30]].each do |company, amount|
+            bonus += amount if company && corporation.assigned?(company.id)
+          end
+          if steamboat && corporation.assigned?(steamboat.id)
+            bonus += 20 * hexes.map { |hex| hex.tile.icons.count { |icon| icon.name == 'port' } }.max
+          end
+          bonus += east_west_bound(first_stop, last_stop)
+          bonus += 10 * max_route_visits(train) if train.owner.companies.include?(mail_contract)
+          [1, bonus]
+        end
+
+        def max_route_visits(train)
+          distance = train.distance
+          return distance if distance.is_a?(Numeric)
+
+          distance.sum { |entry| entry['visit'] }
+        end
+
+        def east_west_bound(first_stop, last_stop)
+          east = [first_stop, last_stop].select { |stop| stop.groups.include?('E') }
+          west = hexes.select { |hex| hex.tile.label&.to_s == 'W' }
+          return 0 if east.empty? || west.empty?
+
+          east.map { |stop| stop.tile.icons.sum { |icon| icon.name.to_i } }.max +
+            west.map { |hex| hex.tile.icons.sum { |icon| icon.name.to_i } }.max
+        end
+
         def revenue_for(route, stops)
           revenue = super
 

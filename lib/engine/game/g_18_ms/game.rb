@@ -355,6 +355,12 @@ module Engine
           end
         end
 
+        def route_revenue_bound(corporation, _train, _first_stop, _last_stop)
+          bonus = 0
+          abilities(corporation, :hexes_bonus) { |ability| bonus += ability.amount }
+          [1, bonus]
+        end
+
         def revenue_for(route, stops)
           super + hex_bonus_amount(route, stops)
         end
