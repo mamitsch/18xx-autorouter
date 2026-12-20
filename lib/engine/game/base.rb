@@ -21,6 +21,7 @@ require_relative '../depot'
 require_relative '../game_error'
 require_relative '../option_error'
 require_relative '../graph'
+require_relative '../route_family_search'
 require_relative '../hex'
 require_relative '../minor'
 require_relative '../phase'
@@ -157,6 +158,8 @@ module Engine
       # routes of trains in another group. Any trains not listed here fall into
       # a default group.
       TRAIN_AUTOROUTE_GROUPS = nil
+
+      AUTOROUTE_FAMILIES = false
 
       CERT_LIMIT_TYPES = %i[multiple_buy unlimited no_cert_limit].freeze
       # Does the cert limit decrease when a player becomes bankrupt?
@@ -1669,6 +1672,58 @@ module Engine
       # :city and :town limits, using nil for an unlimited stop type.
       def max_route_stops(_train)
         { city: nil, town: nil }
+      end
+
+      def auto_router_families?
+        self.class.const_defined?(:AUTOROUTE_FAMILIES, false) && self.class::AUTOROUTE_FAMILIES
+      end
+
+      def auto_router_revenue_bound(_corporation, _train, _first_stop, _last_stop)
+        { multiplier: 1, bonus: 0 }
+      end
+
+      def auto_router_stop_bonus_bound(corporation, _train, stop)
+        bonus = 0
+        corporation.all_abilities.each do |ability|
+          bonus += ability.amount if %i[hex_bonus hexes_bonus].include?(ability.type) && ability.hexes.include?(stop.hex.id)
+        end
+        bonus
+      end
+
+      def auto_router_hex_bonus_bound(_corporation, _train, _hex)
+        0
+      end
+
+      def auto_router_combination_bonus_bound(_corporation, _trains)
+        0
+      end
+
+      def auto_router_blocked_city_bypasses
+        0
+      end
+
+      def auto_router_city_blocked?(city, corporation)
+        city.blocks?(corporation)
+      end
+
+      def auto_router_town_allowance(_train, _cities)
+        nil
+      end
+
+      def auto_router_family_limit(train)
+        distance = train.distance
+        return { stops: distance, cities: distance } if distance.is_a?(Numeric)
+
+        cities = nil
+        towns = false
+        distance.each do |entry|
+          nodes = entry['nodes']
+          cities = (cities || 0) + (entry['visit'] || entry['pay']) if nodes.include?('city') || nodes.include?('offboard')
+          towns = true if nodes.include?('town')
+        end
+        return nil unless cities
+
+        { stops: towns ? Float::INFINITY : cities, cities: cities }
       end
 
       def auto_router_connection_cost(_connection_data, _corporation)
