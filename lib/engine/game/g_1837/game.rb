@@ -15,6 +15,8 @@ module Engine
         include Entities
         include Map
 
+        AUTOROUTE_FAMILIES = true
+
         CORPORATION_CLASS = G1837::Corporation
         DEPOT_CLASS = G1837::Depot
 
