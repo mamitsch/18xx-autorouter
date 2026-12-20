@@ -18,6 +18,8 @@ module Engine
         include G18EU::Trains
         include CitiesPlusTownsRouteDistanceStr
 
+        AUTOROUTE_FAMILIES = true
+
         attr_accessor :corporations_operated, :minor_exchange, :minor_exchange_priority
 
         EBUY_FROM_OTHERS = :value # allow ebuying other corp trains for up to face
@@ -246,6 +248,18 @@ module Engine
 
         def revenue_for(route, stops)
           super + revenue_for_red_to_red_bonus(route, stops)
+        end
+
+        def auto_router_revenue_bound(_corporation, _train, first_stop, last_stop)
+          return { multiplier: 1, bonus: 0 } if first_stop.hex.tile.color != :red || last_stop.hex.tile.color != :red
+
+          { multiplier: 1, bonus: RED_TO_RED_BONUS[@phase.name][1] }
+        end
+
+        def auto_router_family_limit(train)
+          return if pullman?(train)
+
+          super
         end
 
         def revenue_str(route)
